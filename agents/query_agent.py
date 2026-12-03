@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from agents.contracts import NaturalLanguageFiltersResponse
 from memory.models import FounderRecord
-from utils.openai_client import chat_json
+from utils.openai_client import chat_json, chat_structured, is_live
 
 logger = logging.getLogger(__name__)
 
@@ -263,3 +264,40 @@ def run(query_text: str, records: list[FounderRecord]) -> list[dict[str, Any]]:
         }
         for record, score in filtered
     ]
+
+
+def parse_tenant_query(query_text: str, *, use_ai_filters: bool = False) -> tuple[dict[str, Any], str]:
+    """Parse a natural-language company discovery query with honest lexical fallback.
+
+    Returns ``(filters_dict, parse_status)`` where ``parse_status`` is one of
+    ``'ai_parsed'``, ``'lexical_only'``, or ``'lexical_fallback'``.
+    """
+    cleaned = (query_text or "").strip()
+    empty = {
+        "sector": None,
+        "geography": None,
+        "stage": None,
+        "pipeline_stage": None,
+        "keywords": [tok for tok in cleaned.split() if len(tok) >= 2][:10] if cleaned else [],
+    }
+    if not cleaned or not use_ai_filters:
+        return empty, "lexical_only"
+    if not is_live():
+        return empty, "lexical_fallback"
+
+    system = (
+        "Extract structured startup discovery filters from the investor query. "
+        "Only populate sector, geography, stage, or pipeline_stage when explicitly implied; "
+        "put remaining search terms into keywords. Never invent criteria."
+    )
+    parsed = chat_structured(system, cleaned, NaturalLanguageFiltersResponse, temperature=0.0)
+    if parsed is None:
+        return empty, "lexical_fallback"
+
+    return {
+        "sector": parsed.sector.strip() if parsed.sector and parsed.sector.strip() else None,
+        "geography": parsed.geography.strip() if parsed.geography and parsed.geography.strip() else None,
+        "stage": parsed.stage.strip() if parsed.stage and parsed.stage.strip() else None,
+        "pipeline_stage": parsed.pipeline_stage,
+        "keywords": [kw.strip() for kw in parsed.keywords if kw and kw.strip()][:10],
+    }, "ai_parsed"

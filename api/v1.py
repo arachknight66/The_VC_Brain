@@ -64,6 +64,13 @@ from api.schemas.v1 import (
     MagicLinkRequest,
     MagicLinkVerifyRequest,
     SubscriptionUpgradeRequestCreate,
+    CompanyChatRequest,
+)
+from api.routers.ai_assistant import (
+    natural_language_search_companies,
+    list_company_chat_messages,
+    post_company_chat_message,
+    router as ai_assistant_router,
 )
 from api.routers.subscriptions import (
     get_organization_subscription,
@@ -174,6 +181,7 @@ router.include_router(sourcing_router)
 router.include_router(intake_router)
 router.include_router(jobs_router)
 router.include_router(operations_router)
+router.include_router(ai_assistant_router)
 router.include_router(companies_router)
 router.include_router(monitoring_router)
 router.include_router(diligence_router)

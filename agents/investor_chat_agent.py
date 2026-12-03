@@ -19,7 +19,8 @@ from __future__ import annotations
 import time
 
 from memory.models import FounderRecord
-from utils.openai_client import chat
+from agents.contracts import InvestorChatResponse
+from utils.openai_client import chat, chat_structured, is_live
 
 GROUNDING_RULE = (
     "Use ONLY the facts given below -- do not introduce any new numbers, names, or claims. "
@@ -167,3 +168,98 @@ def answer_followup(record: FounderRecord, briefing_steps: list[dict], question:
             "Here's what's already grounded: " + (briefing_steps[-1]["content"] if briefing_steps else "no briefing generated yet.")
         )
     return text
+
+
+def answer_dossier_question(
+    dossier_context: dict,
+    question: str,
+    history: list[dict] | None = None,
+) -> dict:
+    """Answer one investor question strictly grounded in persisted tenant dossier data.
+
+    Returns ``{"status": "available" | "unavailable", "answer": str,
+    "reasoning_steps": list[dict], "cited_evidence_ids": list[str]}``.
+    Only ``evidence_id`` values actually present in ``dossier_context`` are
+    retained in ``cited_evidence_ids``. Never outputs a yes/no investment verdict.
+    """
+    evidence_items = dossier_context.get("evidence") or []
+    valid_evidence_ids = {
+        str(item.get("evidence_id"))
+        for item in evidence_items
+        if item.get("evidence_id")
+    }
+    claims = dossier_context.get("claims") or []
+    company = dossier_context.get("company") or {}
+    company_name = str(company.get("name") or "This company")
+
+    if not is_live():
+        claim_count = len(claims)
+        ev_count = len(evidence_items)
+        return {
+            "status": "unavailable",
+            "answer": (
+                f"Live AI chat is currently unavailable for {company_name}. "
+                f"Persisted dossier facts on file: {claim_count} claim(s) and {ev_count} stored evidence excerpt(s). "
+                "Review the claims and evidence ledger directly or retry once the AI provider and workspace budget are enabled."
+            ),
+            "reasoning_steps": [
+                {
+                    "label": "Provider unavailable",
+                    "content": "No external LLM call was made; returned a factual summary of stored record counts only.",
+                }
+            ],
+            "cited_evidence_ids": [],
+        }
+
+    evidence_lines = [
+        f"- [{item.get('evidence_id')}] ({item.get('source_category', 'source')} / {item.get('source_name', 'unknown')}): {str(item.get('excerpt', ''))[:320]}"
+        for item in evidence_items[:25]
+    ]
+    claim_lines = [
+        f"- {item.get('claim_text', '')} [status={item.get('status', 'unverifiable')}]"
+        for item in claims[:25]
+    ]
+    history_lines = [
+        f"{msg.get('role', 'user')}: {str(msg.get('content', ''))[:300]}"
+        for msg in (history or [])[-6:]
+    ]
+    prompt = (
+        f"Company: {company_name}\n"
+        f"Sector: {company.get('sector') or 'unknown'} | Stage: {company.get('stage') or 'unknown'} | "
+        f"Geography: {company.get('geography') or 'unknown'} | Pipeline stage: {company.get('pipeline_stage') or 'unset'}\n\n"
+        f"Stored claims:\n{chr(10).join(claim_lines) or '(none)'}\n\n"
+        f"Stored evidence excerpts (cite ONLY these IDs):\n{chr(10).join(evidence_lines) or '(none)'}\n\n"
+        f"Prior conversation:\n{chr(10).join(history_lines) or '(none)'}\n\n"
+        f"Investor question: {question.strip()}"
+    )
+    system = (
+        f"{GROUNDING_RULE} Produce 2-3 short reasoning steps (e.g. 'Reading stored evidence', "
+        "'Weighing upside vs. gaps') and a concise plain-English answer. "
+        "Cite ONLY exact evidence_id values from the list provided; leave cited_evidence_ids empty if none directly support your answer."
+    )
+    parsed = chat_structured(system, prompt, InvestorChatResponse, temperature=0.2)
+    if parsed is None:
+        return {
+            "status": "unavailable",
+            "answer": (
+                f"The AI provider did not return a validated grounded response for {company_name}. "
+                "Your question was saved without inventing facts; review the stored evidence or retry."
+            ),
+            "reasoning_steps": [
+                {
+                    "label": "Validation fallback",
+                    "content": "The model call failed, timed out, or did not pass strict schema validation.",
+                }
+            ],
+            "cited_evidence_ids": [],
+        }
+
+    verified_citations = [
+        eid for eid in dict.fromkeys(parsed.cited_evidence_ids) if eid in valid_evidence_ids
+    ]
+    return {
+        "status": "available",
+        "answer": parsed.answer.strip(),
+        "reasoning_steps": [{"label": s.label.strip(), "content": s.content.strip()} for s in parsed.steps],
+        "cited_evidence_ids": verified_citations,
+    }

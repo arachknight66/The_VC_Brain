@@ -124,6 +124,7 @@ def main() -> None:
             "vc_decision_scenarios",
             "vc_tracked_metrics", "vc_metric_observations",
             "vc_organization_subscriptions", "vc_subscription_upgrade_requests",
+            "vc_company_chat_messages",
         ]
         connection.execute(
             sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(runtime_role))
@@ -136,6 +137,8 @@ def main() -> None:
             )
         for table_name in tenant_tables:
             if table_name in {"vc_audit_events", "vc_company_notes", "vc_ic_decisions", "vc_artifacts", "vc_artifact_pages", "vc_memo_revisions", "vc_company_aliases"}:
+                privileges = "SELECT, INSERT"
+            elif table_name == "vc_company_chat_messages":
                 privileges = "SELECT, INSERT"
             elif table_name == "vc_decision_scenarios":
                 privileges = "SELECT, INSERT, UPDATE, DELETE"

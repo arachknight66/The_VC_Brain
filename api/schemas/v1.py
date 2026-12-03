@@ -527,3 +527,18 @@ class SubscriptionUpgradeRequestCreate(BaseModel):
     @classmethod
     def normalize_note(cls, value: str) -> str:
         return value.strip()
+
+
+class CompanyChatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    question: str = Field(min_length=1, max_length=1500)
+    external_processing_acknowledged: StrictBool
+
+    @field_validator("question")
+    @classmethod
+    def normalize_question(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Question cannot be blank")
+        return cleaned

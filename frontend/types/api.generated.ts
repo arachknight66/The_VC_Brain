@@ -142,6 +142,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/nl-search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Natural Language Search Companies
+         * @description Parse a compound natural-language query into tenant-scoped PostgreSQL filters.
+         */
+        get: operations["natural_language_search_companies_api_v1_companies_nl_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/search": {
         parameters: {
             query?: never;
@@ -190,6 +210,30 @@ export interface paths {
         get: operations["get_company_api_v1_companies__company_id__get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{company_id}/chat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Company Chat Messages
+         * @description List persisted, organization-shared Investor Chat messages for a company dossier.
+         */
+        get: operations["list_company_chat_messages_api_v1_companies__company_id__chat_get"];
+        put?: never;
+        /**
+         * Post Company Chat Message
+         * @description Ask a grounded Investor Chat question over a company's persisted evidence ledger.
+         */
+        post: operations["post_company_chat_message_api_v1_companies__company_id__chat_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1115,6 +1159,13 @@ export interface components {
             /** Stage */
             stage?: string | null;
         };
+        /** CompanyChatRequest */
+        CompanyChatRequest: {
+            /** External Processing Acknowledged */
+            external_processing_acknowledged: boolean;
+            /** Question */
+            question: string;
+        };
         /** CompanyNoteCreate */
         CompanyNoteCreate: {
             /** Body */
@@ -1821,6 +1872,42 @@ export interface operations {
             };
         };
     };
+    natural_language_search_companies_api_v1_companies_nl_search_get: {
+        parameters: {
+            query: {
+                q: string;
+                limit?: number;
+                use_ai_filters?: boolean;
+                external_processing_acknowledged?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     search_companies_api_v1_companies_search_get: {
         parameters: {
             query?: {
@@ -1907,6 +1994,78 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_company_chat_messages_api_v1_companies__company_id__chat_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_company_chat_message_api_v1_companies__company_id__chat_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompanyChatRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };

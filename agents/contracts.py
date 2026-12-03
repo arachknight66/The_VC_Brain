@@ -65,3 +65,24 @@ class VisualPageObservation(StrictResponse):
 
 class VisualPageObservationsResponse(StrictResponse):
     observations: list[VisualPageObservation] = Field(max_length=5)
+
+
+class InvestorChatStep(StrictResponse):
+    label: StrictStr = Field(min_length=1, max_length=120)
+    content: StrictStr = Field(min_length=1, max_length=1200)
+
+
+class InvestorChatResponse(StrictResponse):
+    steps: list[InvestorChatStep] = Field(min_length=1, max_length=4)
+    answer: StrictStr = Field(min_length=1, max_length=2500)
+    cited_evidence_ids: list[StrictStr] = Field(max_length=20)
+
+
+class NaturalLanguageFiltersResponse(StrictResponse):
+    sector: StrictStr | None
+    geography: StrictStr | None
+    stage: StrictStr | None
+    pipeline_stage: Literal[
+        "sourcing", "review", "diligence", "ic_ready", "portfolio", "on_hold", "passed"
+    ] | None
+    keywords: list[StrictStr] = Field(max_length=10)
