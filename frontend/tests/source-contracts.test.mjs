@@ -1,6 +1,31 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import test from "node:test";
+
+async function readBackendV1Source() {
+  const routerDir = new URL("../../api/routers/", import.meta.url);
+  const routerFiles = (await readdir(routerDir)).filter((name) => name.endsWith(".py")).sort();
+  const files = [
+    new URL("../../api/v1.py", import.meta.url),
+    new URL("../../api/deps.py", import.meta.url),
+    new URL("../../api/schemas/v1.py", import.meta.url),
+    ...routerFiles.map((name) => new URL(name, routerDir)),
+  ];
+  return (await Promise.all(files.map((file) => readFile(file, "utf8")))).join("\n");
+}
+
+async function readWorkspaceSource() {
+  const files = [
+    new URL("../app/product-workspace.tsx", import.meta.url),
+    new URL("../features/workspace/types.ts", import.meta.url),
+    new URL("../features/workspace/preferences.tsx", import.meta.url),
+    new URL("../features/admin/team-access.tsx", import.meta.url),
+    new URL("../features/admin/organization-lifecycle.tsx", import.meta.url),
+    new URL("../features/diligence/company-task-editor.tsx", import.meta.url),
+    new URL("../features/diligence/memo-revision-panel.tsx", import.meta.url),
+  ];
+  return (await Promise.all(files.map((file) => readFile(file, "utf8")))).join("\n");
+}
 
 test("defines layered theme and component tokens for the expressive workspace", async () => {
   const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
@@ -29,7 +54,7 @@ test("declares the Google OAuth sign-in boundary for anonymous users", async () 
 });
 
 test("uses tenant-scoped signal review and explicit diligence intake", async () => {
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   const migration = await readFile(new URL("../../migrations/postgres/0016_signal_review_attribution.sql", import.meta.url), "utf8");
   assert.match(api, /def list_sourcing_signals/);
   assert.match(api, /def review_sourcing_signals/);
@@ -118,7 +143,7 @@ test("removes all legacy routes and non-versioned API forwarding", async () => {
 });
 
 test("gives empty production workspaces role-aware first steps without invented records", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(workspace, /className="first-run-panel"/);
   assert.match(workspace, /role === "viewer" \? "Your team’s research will show up here\./);
@@ -129,10 +154,10 @@ test("gives empty production workspaces role-aware first steps without invented 
 });
 
 test("provides structured discovery and attributed shared dossier notes", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const notesMigration = await readFile(new URL("../../migrations/postgres/0002_company_notes.sql", import.meta.url), "utf8");
   const decisionsMigration = await readFile(new URL("../../migrations/postgres/0003_ic_decisions.sql", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   assert.match(workspace, /Filter by sector/);
   assert.match(workspace, /Filter by stage/);
   assert.match(workspace, /saved-searches/);
@@ -150,9 +175,9 @@ test("provides structured discovery and attributed shared dossier notes", async 
 });
 
 test("shows outage-aware scheduled watchlist observations and safe source links", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const changeComponent = await readFile(new URL("../features/monitoring/watchlist-change.tsx", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   const migration = await readFile(new URL("../../migrations/postgres/0007_watchlist_observations.sql", import.meta.url), "utf8");
   const changesMigration = await readFile(new URL("../../migrations/postgres/0008_watchlist_source_changes.sql", import.meta.url), "utf8");
   const worker = await readFile(new URL("../../api/worker.py", import.meta.url), "utf8");
@@ -181,7 +206,7 @@ test("shows outage-aware scheduled watchlist observations and safe source links"
 
 test("configures encrypted organization Slack alerts and exposes safe retry status", async () => {
   const slack = await readFile(new URL("../features/operations/slack-notifications.tsx", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   const crypto = await readFile(new URL("../../api/notifications.py", import.meta.url), "utf8");
   const worker = await readFile(new URL("../../api/notification_worker.py", import.meta.url), "utf8");
   const migration = await readFile(new URL("../../migrations/postgres/0009_slack_notifications.sql", import.meta.url), "utf8");
@@ -201,9 +226,9 @@ test("configures encrypted organization Slack alerts and exposes safe retry stat
 });
 
 test("provides attributed, versioned diligence tasks with tenant isolation", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const migration = await readFile(new URL("../../migrations/postgres/0004_company_tasks.sql", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   assert.match(workspace, /Shared diligence queue/);
   assert.match(workspace, /Add diligence task/);
   assert.match(workspace, /Update \$\{task\.title\} status/);
@@ -226,10 +251,10 @@ test("provides attributed, versioned diligence tasks with tenant isolation", asy
 });
 
 test("records collaborative conviction ratings with conflict-safe updates", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const ratingPanel = await readFile(new URL("../features/diligence/company-rating-panel.tsx", import.meta.url), "utf8");
   const migration = await readFile(new URL("../../migrations/postgres/0005_company_ratings.sql", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   assert.match(workspace, /CompanyRatingPanel/);
   assert.match(workspace, /ratings=\{selectedCompany\.ratings/);
   assert.match(ratingPanel, /Team conviction/);
@@ -243,9 +268,9 @@ test("records collaborative conviction ratings with conflict-safe updates", asyn
 });
 
 test("tracks investment pipeline stage separately from company funding round", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const migration = await readFile(new URL("../../migrations/postgres/0006_company_pipeline_stage.sql", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   assert.match(workspace, /Investment stage/);
   assert.match(workspace, /Funding round stays separate/);
   assert.match(workspace, /Apply stage to latest version/);
@@ -261,9 +286,9 @@ test("forwards browser PATCH updates through the authenticated API proxy", async
 });
 
 test("uploads private decks through the versioned API with page-level review", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const artifactReview = await readFile(new URL("../features/diligence/artifact-review.tsx", import.meta.url), "utf8");
-  const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
+  const api = await readBackendV1Source();
   const storage = await readFile(new URL("../../api/private_storage.py", import.meta.url), "utf8");
   assert.match(workspace, /intake\/upload/);
   assert.match(workspace, /10 MB and 50 PDF pages/);
@@ -281,7 +306,7 @@ test("uploads private decks through the versioned API with page-level review", a
 });
 
 test("provides tenant-scoped versioned memo editing with explicit conflict recovery", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
   assert.match(workspace, /evaluations\/\$\{encodeURIComponent\(evaluation\.evaluation_id\)\}\/memo-revisions\?organizationId=\$\{encodeURIComponent\(organizationId\)\}/);
   assert.match(workspace, /expected_version: baseVersion, content: \{ markdown: submitted \}/);
@@ -301,7 +326,7 @@ test("provides tenant-scoped versioned memo editing with explicit conflict recov
 });
 
 test("requires an exact organization-name confirmation and exposes deletion recovery", async () => {
-  const workspace = await readFile(new URL("../app/product-workspace.tsx", import.meta.url), "utf8");
+  const workspace = await readWorkspaceSource();
   assert.match(workspace, /function ProductOrganizationLifecycle/);
   assert.match(workspace, /method: "DELETE"/);
   assert.match(workspace, /body: JSON\.stringify\(\{ confirmation: organization\.name \}\)/);

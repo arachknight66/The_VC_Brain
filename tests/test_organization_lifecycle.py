@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_organization_lifecycle_contract_and_retention_fields_exist():
-    source = (ROOT / "api" / "v1.py").read_text(encoding="utf-8")
+    source = (ROOT / "api" / "routers" / "organizations.py").read_text(encoding="utf-8")
     migration = (ROOT / "migrations" / "postgres" / "0030_organization_deletion_lifecycle.sql").read_text(encoding="utf-8")
 
     assert '@router.get("/organization")' in source

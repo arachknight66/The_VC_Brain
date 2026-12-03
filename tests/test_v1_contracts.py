@@ -64,8 +64,9 @@ def test_sourcing_scan_contract_acknowledges_a_durable_idempotent_job(monkeypatc
         "organization_id": "org-1", "user_id": "user-1", "idempotency_key": "scan-key-001",
         "query": "climate", "sources": ["github"], "max_results": 8,
     }]
-    route = next(route for route in versioned_api.router.routes if getattr(route, "path", None) == "/api/v1/scanners/run")
-    assert route.status_code == 202
+    from api.main import app
+
+    assert "202" in app.openapi()["paths"]["/api/v1/scanners/run"]["post"]["responses"]
     with pytest.raises(HTTPException) as error:
         versioned_api.run_sourcing_scan(payload, request, None)
     assert error.value.status_code == 400
@@ -228,14 +229,13 @@ def test_membership_admin_contract_supports_admin_promotion_but_not_unknown_role
 
 
 def test_membership_management_routes_exist_for_recovery_and_revocation():
-    registered = {
-        (route.path, tuple(sorted(route.methods or [])))
-        for route in versioned_api.router.routes
-    }
-    assert ("/api/v1/invitations", ("GET",)) in registered
-    assert ("/api/v1/invitations/{invitation_id}", ("DELETE",)) in registered
-    assert ("/api/v1/members/{user_id}", ("PATCH",)) in registered
-    assert ("/api/v1/members/{user_id}", ("DELETE",)) in registered
+    from api.main import app
+
+    paths = app.openapi()["paths"]
+    assert "get" in paths["/api/v1/invitations"]
+    assert "delete" in paths["/api/v1/invitations/{invitation_id}"]
+    assert "patch" in paths["/api/v1/members/{user_id}"]
+    assert "delete" in paths["/api/v1/members/{user_id}"]
 
 
 @pytest.mark.parametrize("role", ["member", "viewer"])
@@ -335,11 +335,13 @@ def test_every_versioned_route_is_classified_as_reader_writer_admin_or_invitatio
     root = Path(__file__).resolve().parents[1]
     unclassified = []
     declared_routes = set()
-    prefixes = {
-        "api/v1.py": "/api/v1",
-        "api/memo_revisions.py": "/api/v1/evaluations",
-    }
-    for relative_path in ("api/v1.py", "api/memo_revisions.py"):
+    router_files = sorted(
+        str(path.relative_to(root)) for path in (root / "api" / "routers").glob("*.py")
+        if path.name != "__init__.py"
+    )
+    prefixes = {relative: "/api/v1" for relative in router_files}
+    prefixes["api/memo_revisions.py"] = "/api/v1/evaluations"
+    for relative_path in (*router_files, "api/memo_revisions.py"):
         module = ast.parse((root / relative_path).read_text(encoding="utf-8"))
         for function in module.body:
             if not isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
