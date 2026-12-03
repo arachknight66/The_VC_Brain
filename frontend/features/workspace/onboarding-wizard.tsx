@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Copy, Plus, UserPlus } from "lucide-react";
+import { BriefcaseBusiness, Check, Copy, Plus, UserPlus } from "lucide-react";
 import { responseData, type Organization } from "./types";
 import styles from "./onboarding-wizard.module.css";
 
@@ -40,7 +40,6 @@ export function OnboardingWizard({
   const [error, setError] = useState("");
   const [createdPayload, setCreatedPayload] = useState<CreatedPayload | null>(null);
 
-  // Step 3 optional teammate invite state
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"member" | "viewer">("member");
   const [inviteBusy, setInviteBusy] = useState(false);
@@ -135,47 +134,71 @@ export function OnboardingWizard({
     }
   };
 
+  const activeFundLabel = FUND_OPTIONS.find((item) => item.value === fundType)?.label ?? "VC Fund";
+
   return (
     <section className={styles.card} aria-labelledby="onboarding-title">
-      <div className={styles.sidebar}>
+      <div className={styles.inkColumn}>
         <div className={styles.intro}>
           <span className={styles.stepCounter}>Step {step} of 3</span>
           <h2 id="onboarding-title">Create your venture workspace</h2>
           <p>
-            Set up a tenant-isolated ledger for deals, pitch decks, claims, and investment committee records. You start as workspace administrator.
+            Provision a tenant-isolated ledger for decks, claims, and committee votes. You begin as workspace administrator.
           </p>
+        </div>
+
+        {/* Live workspace preview updating as the investor configures */}
+        <div className={styles.livePreview} aria-label="Workspace configuration preview">
+          <div className={styles.previewHead}>
+            <strong>{name.trim() || "Untitled Fund Workspace"}</strong>
+            <span>{activeFundLabel}</span>
+          </div>
+          <div className={styles.previewMetaRow}>
+            <span>Free tier preview</span>
+            <span>AI spend disabled</span>
+          </div>
+          {(stages.length > 0 || sectors.length > 0) && (
+            <div className={styles.previewTags}>
+              {stages.map((s) => (
+                <span key={s}>{s}</span>
+              ))}
+              {sectors.slice(0, 3).map((s) => (
+                <span key={s}>{s}</span>
+              ))}
+            </div>
+          )}
         </div>
 
         <ol className={styles.stepper} aria-label="Onboarding progress">
           <li className={step === 1 ? styles.stepActive : step > 1 ? styles.stepDone : styles.stepIdle}>
-            <span className={styles.stepDot}>{step > 1 ? <Check size={14} strokeWidth={2} /> : "01"}</span>
+            <span className={styles.stepDot}>{step > 1 ? <Check size={14} strokeWidth={2} /> : "1"}</span>
             <div>
               <strong>Workspace identity</strong>
               <small>Fund name and structure</small>
             </div>
           </li>
           <li className={step === 2 ? styles.stepActive : step > 2 ? styles.stepDone : styles.stepIdle}>
-            <span className={styles.stepDot}>{step > 2 ? <Check size={14} strokeWidth={2} /> : "02"}</span>
+            <span className={styles.stepDot}>{step > 2 ? <Check size={14} strokeWidth={2} /> : "2"}</span>
             <div>
               <strong>Investment thesis</strong>
-              <small>Target stages and focus areas</small>
+              <small>Stages and focus areas</small>
             </div>
           </li>
           <li className={step === 3 ? styles.stepActive : styles.stepIdle}>
-            <span className={styles.stepDot}>03</span>
+            <span className={styles.stepDot}>3</span>
             <div>
-              <strong>Team &amp; launch</strong>
-              <small>Optional invites and first intake</small>
+              <strong>Team and launch</strong>
+              <small>Invites and first intake</small>
             </div>
           </li>
         </ol>
 
         <div className={styles.inviteHint}>
-          <strong>Joining an existing fund?</strong> Ask your workspace administrator to send an email-matched invite link for <code>{userEmail}</code>. A matching email domain alone never grants access.
+          <strong>Joining an existing fund?</strong> Ask your administrator for an email-matched invite link for <code>{userEmail}</code>. Domain matching alone never grants access.
         </div>
       </div>
 
-      <div className={styles.main}>
+      <div className={styles.formColumn}>
         {step === 1 && (
           <form className={styles.form} onSubmit={handleStep1Submit}>
             <label className={styles.field}>
@@ -215,7 +238,7 @@ export function OnboardingWizard({
             )}
 
             <div className={styles.actions}>
-              <small>Starts on the Free plan · AI spend stays disabled until configured</small>
+              <small>Starts on the Free plan — AI spend stays disabled until configured</small>
               <div className={styles.actionGroup}>
                 <button
                   type="button"
@@ -227,8 +250,7 @@ export function OnboardingWizard({
                   <span>{busy ? "Creating workspace" : "Create workspace"}</span>
                 </button>
                 <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
-                  <span>Continue to thesis</span>
-                  <ArrowRight size={16} strokeWidth={1.5} />
+                  Continue to thesis
                 </button>
               </div>
             </div>
@@ -290,8 +312,7 @@ export function OnboardingWizard({
 
             <div className={styles.actions}>
               <button type="button" className="secondary-button" onClick={() => setStep(1)} disabled={busy}>
-                <ArrowLeft size={16} strokeWidth={1.5} />
-                <span>Back</span>
+                Back
               </button>
               <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
                 <BriefcaseBusiness size={16} strokeWidth={1.5} />
@@ -307,7 +328,7 @@ export function OnboardingWizard({
               <span className={styles.readyBadge}>Workspace active</span>
               <h3>{createdPayload.organization.name}</h3>
               <p>
-                Your private workspace is live on the Free tier. Invite partners now or jump straight into your first company dossier.
+                Your private workspace is live on the Free tier. Invite partners now or jump directly into your first pitch-deck intake.
               </p>
             </div>
 
@@ -381,8 +402,7 @@ export function OnboardingWizard({
                 className="primary-button"
                 onClick={() => onCreated(createdPayload)}
               >
-                <span>Open workspace</span>
-                <ArrowRight size={16} strokeWidth={1.5} />
+                Open workspace
               </button>
             </div>
           </div>

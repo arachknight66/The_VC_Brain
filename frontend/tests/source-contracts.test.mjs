@@ -35,7 +35,7 @@ test("defines layered theme and component tokens for the expressive workspace", 
   assert.match(css, /--font-size-body:\s*14px/);
   assert.match(css, /font-size:\s*var\(--font-size-body\)/);
   assert.match(css, /--radius-control:/);
-  assert.match(css, /--button-primary-bg:\s*var\(--primitive-forest-600\)/);
+  assert.match(css, /--button-primary-bg:\s*var\(--primitive-cobalt-600\)/);
   assert.match(css, /\.primary-button\s*\{[^}]*background:\s*var\(--button-primary-bg\)/s);
   assert.match(css, /html\[data-theme="dark"\][\s\S]*--color-text-primary:/);
 });

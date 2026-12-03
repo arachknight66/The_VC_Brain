@@ -75,9 +75,10 @@ test("anonymous landing page renders interactive dossier preview, workflow, plan
   await expect(page.getByRole("heading", { name: "Venture diligence where every claim keeps its source" })).toBeVisible();
   await expect(page.getByText("Illustrative dossier · not live research")).toBeVisible();
 
-  await page.getByRole("tab", { name: "Decision Lab" }).click();
+  const dossierTabs = page.getByRole("tablist", { name: "Dossier views" });
+  await dossierTabs.getByRole("tab", { name: "Decision Lab" }).click();
   await expect(page.getByLabel("Conviction weight")).toBeVisible();
-  await page.getByRole("tab", { name: "IC memo" }).click();
+  await dossierTabs.getByRole("tab", { name: "IC memo" }).click();
   await expect(page.getByText("Investment Committee Memo · v3")).toBeVisible();
 
   await expect(page.getByRole("heading", { name: "Transparent workspace tiers" })).toBeVisible();

@@ -89,27 +89,24 @@ export function SemanticSearchPanel({
 
   return <section className="semantic-search-panel" aria-labelledby="semantic-search-title">
     <div className="semantic-search-heading">
-      <span className="semantic-search-mark"><Search size={15} /></span>
       <div>
-        <span className="section-kicker">Optional · private index</span>
         <h3 id="semantic-search-title">Search by meaning</h3>
         <p>Find related company and diligence summaries even when they use different words.</p>
       </div>
+      <span className="section-kicker">Optional private index</span>
     </div>
     <form className="semantic-search-form" onSubmit={(event) => void submit(event)}>
       <label className="sr-only" htmlFor="semantic-search-query">Semantic search query</label>
       <input id="semantic-search-query" value={query} onChange={(event) => setQuery(event.target.value)} maxLength={500} placeholder="e.g. grid-scale storage for remote communities" />
       <button type="submit" className="secondary-button" disabled={busy || !query.trim() || !acknowledged}>
-        {busy ? "Searching…" : <><Search size={14} /> Search meaning</>}
+        {busy ? "Searching…" : <><Search size={14} strokeWidth={1.5} /> Search meaning</>}
       </button>
-      <aside className="provider-disclosure semantic-provider-disclosure">
-        <ShieldCheck size={16} />
-        <div>
-          <strong>External provider processing</strong>
-          <p>The query and summaries already selected for this private index may be sent to the configured OpenAI embedding provider. Processing may happen outside this workspace’s storage region. Each search can use the organization and platform spend caps.</p>
-          <label><input type="checkbox" required checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} /> I understand this query may be sent for semantic ranking.</label>
-        </div>
-      </aside>
+      <label className="semantic-inline-consent">
+        <input type="checkbox" required checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} />
+        <span>
+          <ShieldCheck size={14} strokeWidth={1.5} /> I understand this query may be sent to the configured OpenAI embedding provider for semantic ranking and may count against spend caps.
+        </span>
+      </label>
     </form>
     {error && <p className="semantic-search-error" role="alert">{error} Your query is still here.</p>}
     {response && <div className={`semantic-search-response ${response.mode === "vector" ? "is-vector" : "is-lexical"}`} aria-live="polite">

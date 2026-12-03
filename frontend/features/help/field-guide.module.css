@@ -1,5 +1,5 @@
 .trigger {
-  min-height: 36px;
+  min-height: 34px;
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -7,16 +7,10 @@
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   background: transparent;
-  color: var(--color-text-secondary);
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
-}
-
-.trigger:hover {
-  background: var(--color-surface-subtle);
-  color: var(--color-text-primary);
 }
 
 .trigger:focus-visible,

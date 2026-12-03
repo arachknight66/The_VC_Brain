@@ -95,7 +95,7 @@ test("admins and members can edit pipeline stages, memos, and saved searches whi
   await page.getByLabel("Filter by sector").fill("Biotech");
   await page.getByRole("button", { name: "Search", exact: true }).click();
   const savedSearchPanel = page.getByRole("region", { name: "Saved searches" });
-  await savedSearchPanel.getByPlaceholder("Name this search…").fill("Biotech watch");
+  await savedSearchPanel.getByLabel("Name this search").fill("Biotech watch");
   await savedSearchPanel.getByRole("button", { name: "Save search" }).click();
   await expect(savedSearchPanel).toContainText("Search saved for this team.");
 

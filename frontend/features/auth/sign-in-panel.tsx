@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { ArrowRight, KeyRound, Lock, Mail } from "lucide-react";
+import { KeyRound, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./sign-in-panel.module.css";
@@ -77,13 +77,11 @@ export function SignInPanel({
     <div className={styles.panel}>
       <div className={styles.oauthRow}>
         <Link prefetch={false} className={`primary-button ${styles.oauthButton}`} href={googleHref}>
-          <span>Continue with Google</span>
-          <ArrowRight size={16} strokeWidth={1.5} />
+          Continue with Google
         </Link>
         {microsoftEnabled && (
           <Link prefetch={false} className={`secondary-button ${styles.oauthButton}`} href={microsoftHref}>
-            <span>Continue with Microsoft</span>
-            <ArrowRight size={16} strokeWidth={1.5} />
+            Continue with Microsoft
           </Link>
         )}
       </div>
@@ -91,7 +89,7 @@ export function SignInPanel({
       <p className={styles.assurance}>
         <Lock size={16} strokeWidth={1.5} />
         <span>
-          Sign in with Google{microsoftEnabled ? ", Microsoft," : ""} or work email to create a private workspace or accept a fund invite
+          Sign in with Google{microsoftEnabled ? ", Microsoft," : ""} or work email to create a private workspace or accept an invite
         </span>
       </p>
 

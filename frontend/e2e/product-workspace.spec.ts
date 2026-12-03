@@ -316,10 +316,10 @@ test("switches semantic colors across themes and restores density preferences", 
   const themeToggle = page.getByRole("button", { name: "Switch to dark theme" });
   await themeToggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(18, 19, 22)");
+  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(14, 20, 32)");
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(248, 247, 244)");
+  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(244, 246, 249)");
 
   await page.getByRole("button", { name: "Switch to compact density" }).click();
   await expect(shell).toHaveAttribute("data-density", "compact");
