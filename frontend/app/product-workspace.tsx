@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownRight, ArrowUpRight, ArrowUpRightFromSquare, BriefcaseBusiness, Check, ChevronDown, CircleAlert, Download, FileSearch, LoaderCircle, MessageSquareText, Plus, Radar, RefreshCw, Rows3, Scale, Search, ShieldCheck, Sparkles, UserPlus, X } from "lucide-react";
+import { Activity, ArrowDownRight, ArrowUpRight, ArrowUpRightFromSquare, BriefcaseBusiness, Check, ChevronDown, CircleAlert, Download, FileSearch, FolderPlus, LoaderCircle, MessageSquareText, Plus, Radar, RefreshCw, Rows3, Scale, Search, ShieldCheck, UserPlus, X } from "lucide-react";
 import Link from "next/link";
 import DecisionLab from "./decision-lab";
 import DiscoveryMap from "../features/discovery/discovery-map";
@@ -16,6 +16,7 @@ import { SubscriptionPanel } from "../features/billing/subscription-panel";
 import { SemanticIndexAction, SemanticSearchPanel } from "./semantic-search-panel";
 import { DensityToggle, ThemeToggle } from "../features/workspace/preferences";
 import { OnboardingWizard } from "../features/workspace/onboarding-wizard";
+import { BrandMark } from "../features/workspace/brand-mark";
 import { ProductInvite, ProductTeamAccess } from "../features/admin/team-access";
 import { ProductOrganizationExport, ProductOrganizationLifecycle } from "../features/admin/organization-lifecycle";
 import { CompanyStageEditor, CompanyTaskEditor } from "../features/diligence/company-task-editor";
@@ -1022,7 +1023,14 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   }, [organization, openCompany]);
 
   useEffect(() => {
-    if (new URLSearchParams(window.location.search).get("view") === "decision-lab") setWorkspaceLens("decision-lab");
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("view") === "decision-lab") setWorkspaceLens("decision-lab");
+    if (params.get("intake") === "1") {
+      setIntakeOpen(true);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("intake");
+      window.history.replaceState(null, "", url);
+    }
   }, []);
 
   const openSignalPromotion = (signal: SourcingSignal) => {
@@ -1406,34 +1414,143 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     window.history.pushState(null, "", url);
   };
 
+  const initials = currentUser.displayName
+    .split(/\s+/)
+    .map((part) => part.replace(/[^A-Za-z0-9]/g, "")[0])
+    .filter(Boolean)
+    .slice(0, 2)
+    .join("")
+    .toUpperCase() || "VC";
+
   return <main className="product-shell" data-density={density}>
-    <header className="product-topbar">
-      <Link className="product-brand" href="/" aria-label="The VC Brain home"><span className="logo-mark"><span /><span /><span /><span /></span><span><strong>The VC Brain</strong><small>Signal, with receipts.</small></span></Link>
-      <div className="product-header-actions">
-        <DensityToggle density={density} onToggle={toggleDensity} />
-        <ThemeToggle />
-        <FieldGuide />
-        {organization && organization.deletion_status !== "pending" && <SubscriptionPanel organizationId={organization.id} role={role} />}
-        {organizations.length > 1 && <label className="product-org-select"><span className="sr-only">Investment workspace</span><select value={organization?.id || ""} onChange={(event) => void loadOrganizations(event.target.value)}><option value="" disabled>Select workspace</option>{organizations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={14} /></label>}
-        {organization && organization.deletion_status !== "pending" && <ProductSlackNotifications key={`${organization.id}:${role}`} organizationId={organization.id} role={role} readResponse={responseData} onToggle={closeOtherHeaderPopovers} />}
-        {role === "admin" && organization && organization.deletion_status !== "pending" && <><ProductBudget key={organization.id} organizationId={organization.id} readResponse={responseData} /><ProductInvite organizationId={organization.id} /><ProductTeamAccess key={`team:${organization.id}`} organizationId={organization.id} /><ProductOrganizationExport key={`export:${organization.id}`} organizationId={organization.id} /><ProductOrganizationLifecycle key={`lifecycle:${organization.id}`} organization={organization} onPendingChange={onOrganizationPendingChange} /></>}
-        <span className="product-user"><span className="avatar blue small">{currentUser.displayName.split(/\s+/).map((part) => part[0]).slice(0, 2).join("").toUpperCase()}</span><span>{currentUser.displayName}<small>{role || "Checking access"}</small></span></span>
+    <aside className="workspace-sidebar" aria-label="Workspace navigation">
+      <div className="sidebar-brand-row">
+        <Link className="product-brand" href="/" aria-label="The VC Brain home">
+          <span className="brand-mark-wrap"><BrandMark size={24} /></span>
+          <span><strong>The VC Brain</strong></span>
+        </Link>
+        <div className="sidebar-utility-icons">
+          <DensityToggle density={density} onToggle={toggleDensity} />
+          <ThemeToggle />
+        </div>
       </div>
-    </header>
 
-    <section className="product-hero">
-      <div className="product-hero-copy"><span className="section-kicker"><Sparkles size={14} /> Venture intelligence, minus the fog</span><h1>Follow the signal.<br /><em>Keep the receipts.</em></h1><p>Find the interesting companies, see what the evidence actually says, and keep the gaps visible.</p></div>
-      <div className="signal-orbit" aria-hidden="true"><span className="orbit orbit-one" /><span className="orbit orbit-two" /><span className="orbit-core"><Radar size={23} /></span><span className="orbit-node node-a" /><span className="orbit-node node-b" /><span className="orbit-node node-c" /><span className="orbit-label">signal → evidence</span></div>
-    </section>
+      {organizations.length > 1 ? (
+        <label className="product-org-select">
+          <span className="sr-only">Investment workspace</span>
+          <select value={organization?.id || ""} onChange={(event) => void loadOrganizations(event.target.value)}>
+            <option value="" disabled>Select workspace</option>
+            {organizations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+          <ChevronDown size={14} strokeWidth={1.5} />
+        </label>
+      ) : organization ? (
+        <div className="sidebar-org-label">
+          <BriefcaseBusiness size={16} strokeWidth={1.5} />
+          <span>{organization.name}</span>
+        </div>
+      ) : null}
 
-    {organizations.length > 0 && !organization && !loadingOrganizations && <section className="product-org-picker"><span className="section-kicker">Pick your workspace</span><p>You belong to more than one investment team. Choose where this research should live.</p><div>{organizations.map((item) => <button key={item.id} className="org-choice" onClick={() => void loadOrganizations(item.id)}><BriefcaseBusiness size={18} /><span>{item.name}</span><ArrowUpRight size={16} /></button>)}</div></section>}
+      <nav className="sidebar-nav-groups">
+        {organization && organization.deletion_status !== "pending" && (
+          <div className="sidebar-group" role="group" aria-label="Workspace view">
+            <span className="sidebar-group-label">Research</span>
+            <button
+              type="button"
+              className={`sidebar-nav-button ${workspaceLens === "discovery" ? "active" : ""}`}
+              aria-pressed={workspaceLens === "discovery"}
+              onClick={() => changeWorkspaceLens("discovery")}
+            >
+              <Search size={16} strokeWidth={1.5} />
+              <span>Discovery</span>
+              <span className="sidebar-count" aria-hidden="true">{companies.length}</span>
+            </button>
+            <button
+              type="button"
+              className={`sidebar-nav-button ${workspaceLens === "decision-lab" ? "active" : ""}`}
+              aria-pressed={workspaceLens === "decision-lab"}
+              onClick={() => changeWorkspaceLens("decision-lab")}
+            >
+              <Scale size={16} strokeWidth={1.5} />
+              <span>Decision Lab</span>
+            </button>
+            <Link href="/onboarding" className="sidebar-nav-button">
+              <FolderPlus size={16} strokeWidth={1.5} />
+              <span>New workspace</span>
+            </Link>
+          </div>
+        )}
 
-    {loadingOrganizations && !wakingUp && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={18} />Checking your private workspace…</section>}
-    {wakingUp && <section className="product-state-card" role="status" aria-live="polite"><LoaderCircle className="spin" size={18} /><div><strong>Waking up workspace engine (~30–60 s)…</strong><p>The free-tier API spins down when idle. Retrying automatically — no saved work is lost.</p></div><button type="button" className="secondary-button" onClick={() => { wakeRetryCount.current = 0; void loadOrganizations(); }}>Retry now</button></section>}
+        <div className="sidebar-group">
+          <span className="sidebar-group-label">Workspace</span>
+          <FieldGuide />
+          {organization && organization.deletion_status !== "pending" && (
+            <>
+              <SubscriptionPanel organizationId={organization.id} role={role} />
+              <ProductSlackNotifications key={`${organization.id}:${role}`} organizationId={organization.id} role={role} readResponse={responseData} onToggle={closeOtherHeaderPopovers} />
+            </>
+          )}
+        </div>
+
+        {role === "admin" && organization && organization.deletion_status !== "pending" && (
+          <div className="sidebar-group">
+            <span className="sidebar-group-label">Administration</span>
+            <ProductBudget key={organization.id} organizationId={organization.id} readResponse={responseData} />
+            <ProductInvite organizationId={organization.id} />
+            <ProductTeamAccess key={`team:${organization.id}`} organizationId={organization.id} />
+            <ProductOrganizationExport key={`export:${organization.id}`} organizationId={organization.id} />
+            <ProductOrganizationLifecycle key={`lifecycle:${organization.id}`} organization={organization} onPendingChange={onOrganizationPendingChange} />
+          </div>
+        )}
+      </nav>
+
+      <div className="sidebar-footer">
+        <span className="product-user">
+          <span className="avatar small neutral">{initials}</span>
+          <span>
+            <strong>{currentUser.displayName}</strong>
+            <small>{role || "Checking access"}</small>
+          </span>
+        </span>
+      </div>
+    </aside>
+
+    <div className="workspace-main">
+      <header className="product-topbar">
+        <div className="topbar-context">
+          {organization && organization.deletion_status !== "pending" ? (
+            <span className="topbar-org-meta">
+              <Activity size={16} strokeWidth={1.5} />
+              <span>{organization.name} · private research</span>
+            </span>
+          ) : organization ? (
+            <span className="topbar-org-meta">
+              <ShieldCheck size={16} strokeWidth={1.5} />
+              <span>{organization.name} · access paused</span>
+            </span>
+          ) : (
+            <span className="topbar-org-meta">The VC Brain · workspace setup</span>
+          )}
+        </div>
+        <div className="product-header-actions">
+          {organization && organization.deletion_status !== "pending" && role !== "viewer" && (
+            <button id="intake-open-header" className="primary-button" onClick={() => { openIntake(); setIntakeError(""); }}>
+              <Plus size={16} strokeWidth={1.5} />
+              <span>Add a company</span>
+            </button>
+          )}
+        </div>
+      </header>
+
+      <div className="workspace-content">
+    {organizations.length > 0 && !organization && !loadingOrganizations && <section className="product-org-picker"><span className="section-kicker">Select workspace</span><p>You belong to more than one investment team. Choose where this research should live.</p><div>{organizations.map((item) => <button key={item.id} className="org-choice" onClick={() => void loadOrganizations(item.id)}><BriefcaseBusiness size={16} strokeWidth={1.5} /><span>{item.name}</span><ArrowUpRight size={16} strokeWidth={1.5} /></button>)}</div></section>}
+
+    {loadingOrganizations && !wakingUp && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={16} strokeWidth={1.5} />Checking your private workspace…</section>}
+    {wakingUp && <section className="product-state-card" role="status" aria-live="polite"><LoaderCircle className="spin" size={16} strokeWidth={1.5} /><div><strong>Waking up workspace engine (~30–60 s)…</strong><p>The free-tier API spins down when idle. Retrying automatically — no saved work is lost.</p></div><button type="button" className="secondary-button" onClick={() => { wakeRetryCount.current = 0; void loadOrganizations(); }}>Retry now</button></section>}
     {!loadingOrganizations && !wakingUp && !organization && !organizations.length && !pageError && (
       <OnboardingWizard
         userEmail={currentUser.email}
-        onCreated={(data) => {
+        onCreated={(data, options) => {
           activeOrganizationId.current = data.organization.id;
           const url = new URL(window.location.href);
           url.searchParams.set("organizationId", data.organization.id);
@@ -1441,21 +1558,28 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
           setOrganizations(data.organizations);
           setOrganization(data.organization);
           setRole(data.role);
+          if (options?.openIntake) setIntakeOpen(true);
         }}
       />
     )}
-    {pageError && <div className="product-error" role="alert"><CircleAlert size={17} /><span>{pageError}</span><button className="secondary-button" onClick={retryPageError}>Retry</button></div>}
+    {pageError && <div className="product-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} /><span>{pageError}</span><button className="secondary-button" onClick={retryPageError}>Retry</button></div>}
 
     {organization?.deletion_status === "pending" && <section className="product-deletion-state" aria-labelledby="deletion-state-title">
-      <div className="product-deletion-state-copy"><span className="section-kicker"><ShieldCheck size={14} /> Workspace access paused</span><h2 id="deletion-state-title">{organization.name} is scheduled for deletion.</h2><p>This workspace is read-only. Its members can no longer run research, send notifications, or change records. An administrator can restore it before the recovery deadline.</p>{organization.purge_after && <p className="deletion-deadline">Permanent deletion is scheduled for <time dateTime={organization.purge_after}>{new Date(organization.purge_after).toLocaleString()}</time>.</p>}</div>
+      <div className="product-deletion-state-copy"><span className="section-kicker"><ShieldCheck size={16} strokeWidth={1.5} /> Workspace access paused</span><h2 id="deletion-state-title">{organization.name} is scheduled for deletion.</h2><p>This workspace is read-only. Its members can no longer run research, send notifications, or change records. An administrator can restore it before the recovery deadline.</p>{organization.purge_after && <p className="deletion-deadline">Permanent deletion is scheduled for <time dateTime={organization.purge_after}>{new Date(organization.purge_after).toLocaleString()}</time>.</p>}</div>
       {role === "admin" && <ProductOrganizationLifecycle key={`lifecycle-pending:${organization.id}`} organization={organization} onPendingChange={onOrganizationPendingChange} />}
     </section>}
 
     {organization && organization.deletion_status !== "pending" && <section className="product-workarea">
-      <div className="product-section-heading"><div><span className="section-kicker"><Activity size={14} /> {organization.name} · private research</span><h2>Opportunity field</h2><p>Search by name and open a company to inspect its latest evidence ledger.</p></div>{role !== "viewer" && <button id="intake-open-header" className="primary-button" onClick={() => { openIntake(); setIntakeError(""); }}><Plus size={16} /> Add a company</button>}</div>
-      <div className="workspace-lens-switch" role="group" aria-label="Workspace view"><button type="button" aria-pressed={workspaceLens === "discovery"} onClick={() => changeWorkspaceLens("discovery")}><Search size={14} /> Discovery</button><button type="button" aria-pressed={workspaceLens === "decision-lab"} onClick={() => changeWorkspaceLens("decision-lab")}><Scale size={14} /> Decision Lab</button></div>
+      {workspaceLens === "discovery" && (
+        <div className="product-section-heading">
+          <div>
+            <h2>Opportunity field</h2>
+            <p>Search by name and open a company to inspect its latest evidence ledger</p>
+          </div>
+        </div>
+      )}
       {workspaceLens === "decision-lab" ? <DecisionLab key={organization.id} companies={companies} organizationId={organization.id} role={role} onOpen={(companyId) => void openCompany(companyId)} onAccessRevoked={clearRevokedOrganization} /> : <>
-      {!loadingCompanies && companies.length === 0 && !query.trim() && !sectorFilter.trim() && !stageFilter.trim() && !pageError && <section className="first-run-panel" aria-labelledby="first-run-title"><div className="first-run-heading"><span className="first-run-mark"><Sparkles size={18} /></span><div><span className="section-kicker">A clear first move</span><h3 id="first-run-title">{role === "viewer" ? "Your team’s research will show up here." : "Start with one company you’re curious about."}</h3><p>{role === "viewer" ? "You have read-only access. Ask a workspace admin to add a company or adjust your role if you need to contribute." : "Use a name and a deck or notes you already have. We’ll build a private research record around what you provide."}</p></div></div><div className="first-run-steps"><article><span>01</span><div><strong>{role === "viewer" ? "Explore when records arrive" : "Add a company"}</strong><small>{role === "viewer" ? "Open a company to review its evidence, notes, and decisions." : "Start an intake with founder details and deck text or a file."}</small></div>{role !== "viewer" && <button id="intake-open-first-run" type="button" className="first-run-action" onClick={() => { openIntake(); setIntakeError(""); }}>Start intake <ArrowUpRight size={14} /></button>}</article><article><span>02</span><div><strong>{role === "admin" ? "Invite your team" : role === "member" ? "Share the workspace" : "Keep your admin in the loop"}</strong><small>{role === "admin" ? "Create an email-matched invitation from the Invite control above." : role === "member" ? "Research, notes, and decisions are shared with your fund." : "An admin can invite collaborators or change access."}</small></div>{role === "admin" && <span className="first-run-hint"><UserPlus size={14} /> Invite above</span>}</article><article><span>03</span><div><strong>Follow the evidence</strong><small>Review source trails and claims, then add notes, tasks, or a watchlist.</small></div></article></div><p className="first-run-footnote"><ShieldCheck size={14} /> This workspace is live and starts empty. No sample companies or research are shown.</p></section>}
+      {!loadingCompanies && companies.length === 0 && !query.trim() && !sectorFilter.trim() && !stageFilter.trim() && !pageError && <section className="first-run-panel" aria-labelledby="first-run-title"><div className="first-run-heading"><div><span className="section-kicker">Getting started</span><h3 id="first-run-title">{role === "viewer" ? "Your team’s research will show up here." : "Start with one company you’re curious about."}</h3><p>{role === "viewer" ? "You have read-only access. Ask a workspace admin to add a company or adjust your role if you need to contribute." : "Use a name and a deck or notes you already have. We’ll build a private research record around what you provide."}</p></div></div><div className="first-run-steps"><article><span>01</span><div><strong>{role === "viewer" ? "Explore when records arrive" : "Add a company"}</strong><small>{role === "viewer" ? "Open a company to review its evidence, notes, and decisions." : "Start an intake with founder details and deck text or a file."}</small></div>{role !== "viewer" && <button id="intake-open-first-run" type="button" className="first-run-action" onClick={() => { openIntake(); setIntakeError(""); }}>Start intake <ArrowUpRight size={14} strokeWidth={1.5} /></button>}</article><article><span>02</span><div><strong>{role === "admin" ? "Invite your team" : role === "member" ? "Share the workspace" : "Keep your admin in the loop"}</strong><small>{role === "admin" ? "Create an email-matched invitation from the Invite control in the sidebar." : role === "member" ? "Research, notes, and decisions are shared with your fund." : "An admin can invite collaborators or change access."}</small></div>{role === "admin" && <span className="first-run-hint"><UserPlus size={14} strokeWidth={1.5} /> Invite in sidebar</span>}</article><article><span>03</span><div><strong>Follow the evidence</strong><small>Review source trails and claims, then add notes, tasks, or a watchlist.</small></div></article></div><p className="first-run-footnote"><ShieldCheck size={16} strokeWidth={1.5} /> This workspace is live and starts empty. No sample companies or research are shown.</p></section>}
       <section className="saved-search-panel sourcing-review-panel" aria-label="Tenant sourcing review queue">
         <div className="saved-search-heading"><span className="section-kicker">Sourcing review queue · {signals.filter((signal) => signal.status === "raw").length} awaiting review · {signals.filter((signal) => signal.status === "accepted").length} accepted</span><span>{signals.length} total</span></div>
         {role !== "viewer" && <div className="scanner-query"><label><Search size={16} /><input value={signalQuery} maxLength={500} onChange={(event) => setSignalQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void runSignalPreview(); }} placeholder="Thesis, founder, or company query…" aria-label="Sourcing query" /></label><button className="secondary-button" disabled={signalBusy || Boolean(signalJob && !["succeeded", "partial", "failed", "cancelled", "awaiting_review"].includes(signalJob.status)) || !signalQuery.trim()} onClick={() => void runSignalPreview()}>{signalBusy ? "Saving…" : signalJob && !["succeeded", "partial", "failed", "cancelled", "awaiting_review"].includes(signalJob.status) ? "Scan in progress…" : "Preview sources"}</button></div>}
@@ -1490,7 +1614,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
 
         <aside className="product-dossier-panel" aria-label="Company dossier">
           {loadingDossier && <div className="product-state-card compact" role="status"><LoaderCircle className="spin" size={17} />Opening the evidence file…</div>}
-          {!selectedCompany && !loadingDossier && <div className="dossier-placeholder"><span className="dossier-stamp"><FileSearch size={21} /></span><span className="section-kicker">Dossier preview</span><h3>Pick a company.<br />Pull on the thread.</h3><p>Claims, evidence, source dates, and confidence all stay connected here.</p><span className="dossier-deco">VCB / 01</span></div>}
+          {!selectedCompany && !loadingDossier && <div className="dossier-placeholder"><span className="dossier-stamp"><FileSearch size={20} strokeWidth={1.5} /></span><span className="section-kicker">Dossier preview</span><h3>Select a company to inspect its dossier</h3><p>Claims, primary source excerpts, dates, and team notes stay connected here.</p></div>}
           {selectedCompany && <div className="dossier-content"><div className="dossier-header"><span className="section-kicker">Company dossier</span><div className="dossier-actions">{watchlists.some((item) => item.company_id === selectedCompany.company.company_id) ? <span className="watching-badge"><Check size={13} /> On watchlist</span> : role !== "viewer" && <button className="secondary-button" disabled={watchlistBusy} onClick={() => void addToWatchlist(selectedCompany.company.company_id)}><Plus size={13} /> Watch</button>}<button className="icon-button" aria-label="Close dossier" onClick={() => { const url = new URL(window.location.href); url.searchParams.delete("company"); window.history.replaceState(null, "", url); setSelectedCompany(null); }}><X size={16} /></button></div></div><h3>{selectedCompany.company.name}</h3><p className="dossier-subtitle">{[selectedCompany.company.sector, selectedCompany.company.stage, selectedCompany.company.geography].filter(Boolean).join(" · ") || "Company context not supplied"}</p>{safeHref(selectedCompany.company.website_url) && <a className="dossier-source-link" href={safeHref(selectedCompany.company.website_url)!} target="_blank" rel="noreferrer">Company website <ArrowUpRightFromSquare size={13} /></a>}
             {role !== "viewer" && <SemanticIndexAction key={`${organization.id}:${selectedCompany.company.company_id}:company`} organizationId={organization.id} companyId={selectedCompany.company.company_id} entityType="company" label="Add company summary to semantic index" />}
             <CompanyStageEditor key={`stage:${organization.id}:${selectedCompany.company.company_id}`} isOrganizationActive={() => activeOrganizationId.current === organization.id} companyId={selectedCompany.company.company_id} organizationId={organization.id} pipelineStage={selectedCompany.company.pipeline_stage} version={selectedCompany.company.version} role={role} onSaved={(company) => { if (activeOrganizationId.current !== organization.id) return; setSelectedCompany((current) => current?.company.company_id === selectedCompany.company.company_id ? { ...current, company: { ...current.company, pipeline_stage: company.pipeline_stage, version: company.version } } : current); setCompanies((current) => current.map((item) => item.company_id === selectedCompany.company.company_id ? { ...item, pipeline_stage: company.pipeline_stage } : item)); }} onAccessRevoked={() => { if (activeOrganizationId.current === organization.id) clearRevokedOrganization(); }} />
@@ -1512,9 +1636,11 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
           </div>}
         </aside>
       </div>
-      <footer className="product-footer"><span><ShieldCheck size={14} /> Evidence can be incomplete, stale, or contradictory.</span><span>Research support · partner decisions stay human</span></footer>
+      <footer className="product-footer"><span><ShieldCheck size={16} strokeWidth={1.5} /> Evidence can be incomplete, stale, or contradictory.</span><span>Research support · partner decisions stay human</span></footer>
       </>}
     </section>}
+      </div>
+    </div>
 
     {promotionOpen && promotionSignal && <div className="intake-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSignalPromotion(); }}><section ref={promotionDialogRef} className="intake-sheet" role="dialog" aria-modal="true" aria-labelledby="promotion-title" tabIndex={-1}><header><div><span className="section-kicker">Human-confirmed handoff</span><h2 id="promotion-title">Promote signal to diligence</h2><p>Confirm the company’s identity before creating a shared diligence record.</p></div><button className="icon-button" type="button" onClick={closeSignalPromotion} aria-label="Close promotion"><X size={17} /></button></header><div className="source-card promotion-source-card"><span>Source evidence · {labelizeJob(promotionSignal.source)} · {dateLabel(promotionSignal.observed_at)}</span><strong>{promotionSignal.title}</strong><p>{promotionSignal.summary || "No summary supplied."}</p>{safeHref(promotionSignal.source_url) && <a href={safeHref(promotionSignal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={12} /></a>}<small>This result is evidence to review; its title is not used as the company name.</small></div><form onSubmit={(event) => void promoteSignalToDiligence(event)}><div className="intake-grid"><label className="intake-wide">Canonical company name<input autoFocus required maxLength={200} value={promotionValues.company_name} onChange={(event) => setPromotionValues((current) => ({ ...current, company_name: event.target.value }))} placeholder="Enter the verified or best-known company name" /></label><label className="intake-wide">Founder name (optional)<input maxLength={160} value={promotionValues.founder_name} onChange={(event) => setPromotionValues((current) => ({ ...current, founder_name: event.target.value }))} placeholder="Add a founder only when you can identify them" /></label><label className="intake-wide">Research context (optional)<textarea rows={4} maxLength={4000} value={promotionValues.context} onChange={(event) => setPromotionValues((current) => ({ ...current, context: event.target.value }))} placeholder="What should the diligence team verify?" /></label></div><aside className="provider-disclosure"><ShieldCheck size={16} /><div><strong>External provider processing</strong><p>The company details and source evidence may be sent to configured AI and search providers for evaluation. Processing may happen outside this workspace’s storage region.</p><label><input type="checkbox" required checked={promotionValues.external_processing_acknowledged} onChange={(event) => setPromotionValues((current) => ({ ...current, external_processing_acknowledged: event.target.checked }))} /> I understand these details may be sent to those providers for diligence.</label></div></aside>{promotionError && <p className="intake-error" role="alert">{promotionError} Your entries are still here.</p>}{promotionDuplicateCandidates && promotionDuplicateCandidates.length > 0 && <div className="duplicate-options" role="group" aria-label="Possible matching companies"><strong>{promotionMatchCode === "possible_company_matches" ? "Possible matches from this name" : "This company already has a record"}</strong><p>{promotionMatchCode === "possible_company_matches" ? "Similarity is a clue, not a decision. Choose a company to attach this signal, create a separate record, or keep editing." : "Choose a record to attach this source and create a new diligence run. The selected name will be used, and company histories stay separate."}</p>{promotionDuplicateCandidates.map((candidate) => <div className="duplicate-row" key={candidate.company_id}><span><strong>{candidate.name}</strong><small>{candidate.match_type === "similar_name" && candidate.similarity != null ? `${Math.round(candidate.similarity * 100)}% name similarity · suggestion only` : "Existing company record"}</small></span><button type="button" className="text-button" disabled={promotionBusy} onClick={() => { closeSignalPromotion(); void openCompany(candidate.company_id); }}>{candidate.name} · open dossier</button><button type="button" className="secondary-button" disabled={promotionBusy} onClick={() => void promoteSignalToDiligence(undefined, candidate)}>Attach signal to {candidate.name}</button></div>)}{promotionMatchCode === "possible_company_matches" && <button type="button" className="primary-button" disabled={promotionBusy} onClick={() => void promoteSignalToDiligence(undefined, undefined, true)}>{promotionBusy ? "Saving…" : "Create as a separate company"}</button>}<button type="button" className="text-button" disabled={promotionBusy} onClick={() => { setPromotionDuplicateCandidates(null); setPromotionMatchCode(null); setPromotionError(""); }}>Keep editing</button></div>}<div className="intake-actions"><span>The source result remains attached as evidence.</span><button className="primary-button" type="submit" disabled={promotionBusy}>{promotionBusy ? <><LoaderCircle className="spin" size={15} /> Creating…</> : "Create diligence record"}</button></div></form></section></div>}
 

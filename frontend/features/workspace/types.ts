@@ -40,7 +40,7 @@ export type OrganizationExportJob = {
 export function closeOtherHeaderPopovers(event: FormEvent<HTMLDetailsElement>) {
   const current = event.currentTarget;
   if (!current.open) return;
-  const actions = current.closest(".product-header-actions");
+  const actions = current.closest(".workspace-sidebar, .product-header-actions");
   actions?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((popover) => {
     if (popover !== current && !popover.classList.contains("product-organization-lifecycle")) popover.open = false;
   });

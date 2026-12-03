@@ -316,10 +316,10 @@ test("switches semantic colors across themes and restores density preferences", 
   const themeToggle = page.getByRole("button", { name: "Switch to dark theme" });
   await themeToggle.click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(21, 24, 19)");
+  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(18, 19, 22)");
   await page.getByRole("button", { name: "Switch to light theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(242, 238, 223)");
+  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(248, 247, 244)");
 
   await page.getByRole("button", { name: "Switch to compact density" }).click();
   await expect(shell).toHaveAttribute("data-density", "compact");
@@ -331,9 +331,10 @@ test("switches semantic colors across themes and restores density preferences", 
 test("respects reduced-motion preference in the live workspace", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openEmptyWorkspace(page);
-  const orbitNode = page.locator(".orbit-node").first();
-  await expect(orbitNode).toBeAttached();
-  await expect.poll(() => orbitNode.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  const primaryButton = page.getByRole("button", { name: "Add a company" });
+  await expect(primaryButton).toBeVisible();
+  await expect.poll(() => primaryButton.evaluate((element) => getComputedStyle(element).animationName)).toBe("none");
+  await expect.poll(() => primaryButton.evaluate((element) => getComputedStyle(element).transitionProperty)).toBe("none");
 });
 
 test("keeps intake fields and selected deck after upload failure", async ({ page }) => {
@@ -1123,10 +1124,11 @@ test("keeps the first research action usable on a narrow mobile viewport", async
   expect(dialogBounds!.x + dialogBounds!.width).toBeLessThanOrEqual(390);
 });
 
-test("reflows the administrator header at 200 and 400 percent zoom viewports", async ({ page }) => {
+test("reflows the administrator workspace chrome at 200 and 400 percent zoom viewports", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await openEmptyWorkspace(page);
-  await expect.poll(() => page.locator(".product-topbar").evaluate((header) => getComputedStyle(header).flexDirection)).toBe("column");
+  await expect(page.locator(".workspace-sidebar")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   await page.setViewportSize({ width: 640, height: 900 });
   const measurements = await page.locator(".product-topbar").evaluate((header) => {
@@ -1135,12 +1137,15 @@ test("reflows the administrator header at 200 and 400 percent zoom viewports", a
     const headerBounds = header.getBoundingClientRect();
     const actionBounds = actions.getBoundingClientRect();
     return {
+      documentWidth: document.documentElement.scrollWidth,
+      viewportWidth: window.innerWidth,
       actionsClientWidth: actions.clientWidth,
       actionsScrollWidth: actions.scrollWidth,
       actionsRight: actionBounds.right,
       headerRight: headerBounds.right,
     };
   });
+  expect(measurements.documentWidth).toBeLessThanOrEqual(measurements.viewportWidth);
   expect(measurements.actionsScrollWidth).toBeLessThanOrEqual(measurements.actionsClientWidth);
   expect(measurements.actionsRight).toBeLessThanOrEqual(measurements.headerRight);
   await expect(page.locator(".product-organization-export > summary")).toBeVisible();

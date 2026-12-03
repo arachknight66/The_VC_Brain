@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { ArrowRight, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import { ArrowRight, KeyRound, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./sign-in-panel.module.css";
@@ -47,9 +47,9 @@ export function SignInPanel({
         };
         if (!res.ok) throw new Error(data.error || "Could not send sign-in link");
         if (data.delivery_mode === "unconfigured") {
-          setError("Email delivery is not configured yet. Use Google, Microsoft, or email + password.");
+          setError("Email delivery is not configured yet. Use Google, Microsoft, or email with a password.");
         } else {
-          setStatus("Check your inbox for a one-time sign-in link (expires in 15 minutes).");
+          setStatus("Check your inbox for a one-time sign-in link (valid for 15 minutes).");
           if (data.preview_url) setPreviewUrl(data.preview_url);
         }
         return;
@@ -76,35 +76,64 @@ export function SignInPanel({
   return (
     <div className={styles.panel}>
       <div className={styles.oauthRow}>
-        <Link prefetch={false} className="primary-button landing-primary" href={googleHref}>
-          Continue with Google
-          <ArrowRight size={16} />
+        <Link prefetch={false} className={`primary-button ${styles.oauthButton}`} href={googleHref}>
+          <span>Continue with Google</span>
+          <ArrowRight size={16} strokeWidth={1.5} />
         </Link>
         {microsoftEnabled && (
-          <Link prefetch={false} className="secondary-button" href={microsoftHref}>
-            Continue with Microsoft
-            <ArrowRight size={15} />
+          <Link prefetch={false} className={`secondary-button ${styles.oauthButton}`} href={microsoftHref}>
+            <span>Continue with Microsoft</span>
+            <ArrowRight size={16} strokeWidth={1.5} />
           </Link>
         )}
       </div>
 
-      <span className="login-assurance">
-        <LockKeyhole size={14} />
-        Sign in with Google{microsoftEnabled ? ", Microsoft," : ""} or email to start or join a fund workspace
-      </span>
+      <p className={styles.assurance}>
+        <Lock size={16} strokeWidth={1.5} />
+        <span>
+          Sign in with Google{microsoftEnabled ? ", Microsoft," : ""} or work email to create a private workspace or accept a fund invite
+        </span>
+      </p>
 
       <div className={styles.divider} role="separator">
         <span>or continue with email</span>
       </div>
 
       <div className={styles.modeTabs} role="group" aria-label="Email authentication method">
-        <button type="button" className={styles.modeTab} aria-pressed={mode === "magic"} onClick={() => { setMode("magic"); setError(""); setStatus(""); }}>
+        <button
+          type="button"
+          className={styles.modeTab}
+          aria-pressed={mode === "magic"}
+          onClick={() => {
+            setMode("magic");
+            setError("");
+            setStatus("");
+          }}
+        >
           Magic link
         </button>
-        <button type="button" className={styles.modeTab} aria-pressed={mode === "signin"} onClick={() => { setMode("signin"); setError(""); setStatus(""); }}>
+        <button
+          type="button"
+          className={styles.modeTab}
+          aria-pressed={mode === "signin"}
+          onClick={() => {
+            setMode("signin");
+            setError("");
+            setStatus("");
+          }}
+        >
           Sign in
         </button>
-        <button type="button" className={styles.modeTab} aria-pressed={mode === "signup"} onClick={() => { setMode("signup"); setError(""); setStatus(""); }}>
+        <button
+          type="button"
+          className={styles.modeTab}
+          aria-pressed={mode === "signup"}
+          onClick={() => {
+            setMode("signup");
+            setError("");
+            setStatus("");
+          }}
+        >
           Create account
         </button>
       </div>
@@ -112,7 +141,7 @@ export function SignInPanel({
       <form className={styles.form} onSubmit={(event) => void submit(event)}>
         {mode === "signup" && (
           <label className={styles.field}>
-            Full name
+            <span>Full name</span>
             <input
               required
               type="text"
@@ -125,7 +154,7 @@ export function SignInPanel({
           </label>
         )}
         <label className={styles.field}>
-          Work email
+          <span>Work email</span>
           <input
             required
             type="email"
@@ -138,7 +167,7 @@ export function SignInPanel({
         </label>
         {mode !== "magic" && (
           <label className={styles.field}>
-            Password
+            <span>Password</span>
             <input
               required
               type="password"
@@ -146,12 +175,16 @@ export function SignInPanel({
               maxLength={128}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder={mode === "signup" ? "At least 10 characters" : "Enter your password"}
+              placeholder={mode === "signup" ? "At least 10 characters" : "Enter password"}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
             />
           </label>
         )}
-        {error && <p className={styles.error} role="alert">{error}</p>}
+        {error && (
+          <p className={styles.error} role="alert">
+            {error}
+          </p>
+        )}
         {status && (
           <p className={styles.status} role="status">
             {status}{" "}
@@ -162,15 +195,17 @@ export function SignInPanel({
             )}
           </p>
         )}
-        <button className="secondary-button" type="submit" disabled={busy}>
-          {mode === "magic" ? <Mail size={15} /> : <Sparkles size={15} />}
-          {busy
-            ? "Working…"
-            : mode === "magic"
-              ? "Send magic sign-in link"
-              : mode === "signup"
-                ? "Create email account"
-                : "Sign in with email"}
+        <button className={`secondary-button ${styles.submitButton}`} type="submit" disabled={busy}>
+          {mode === "magic" ? <Mail size={16} strokeWidth={1.5} /> : <KeyRound size={16} strokeWidth={1.5} />}
+          <span>
+            {busy
+              ? "Working"
+              : mode === "magic"
+                ? "Send magic sign-in link"
+                : mode === "signup"
+                  ? "Create email account"
+                  : "Sign in with email"}
+          </span>
         </button>
       </form>
     </div>

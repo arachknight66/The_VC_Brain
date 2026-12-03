@@ -1,22 +1,46 @@
 .panel {
-  margin-top: var(--space-5);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
+  width: 100%;
   max-width: 440px;
 }
 
 .oauthRow {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--space-2);
+}
+
+.oauthButton {
+  width: 100%;
+  min-height: 44px;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  text-decoration: none;
+}
+
+.assurance {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.assurance svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--color-text-tertiary);
 }
 
 .divider {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: var(--color-text-secondary);
+  color: var(--color-text-tertiary);
   font-size: 12px;
 }
 
@@ -29,38 +53,44 @@
 }
 
 .modeTabs {
-  display: inline-flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--space-1);
-  padding: 3px;
+  padding: var(--space-1);
   border-radius: var(--radius-control);
   background: var(--color-surface-subtle);
   border: 1px solid var(--color-border-subtle);
-  width: fit-content;
 }
 
 .modeTab {
+  min-height: 32px;
   border: 0;
   background: transparent;
   color: var(--color-text-secondary);
   font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 12px;
-  border-radius: calc(var(--radius-control) - 2px);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-xs);
   cursor: pointer;
+  transition: background-color var(--motion-fast) var(--ease-standard), color var(--motion-fast) var(--ease-standard);
+}
+
+.modeTab:hover {
+  color: var(--color-text-primary);
 }
 
 .modeTab[aria-pressed="true"] {
   background: var(--color-surface-raised);
   color: var(--color-text-primary);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-sm);
 }
 
 .form {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-4);
+  padding: var(--space-5);
   border-radius: var(--radius-card);
   background: var(--card-bg);
   border: 1px solid var(--color-border-subtle);
@@ -69,42 +99,63 @@
 .field {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  font-size: 12px;
-  font-weight: 600;
+  gap: var(--space-1);
+  font-size: 13px;
+  font-weight: 500;
   color: var(--color-text-secondary);
 }
 
 .field input {
   width: 100%;
-  padding: 9px 11px;
+  min-height: 40px;
+  padding: 0 var(--space-3);
   border-radius: var(--radius-control);
   border: 1px solid var(--color-border-subtle);
   background: var(--color-surface-raised);
   color: var(--color-text-primary);
   font: inherit;
-  font-size: var(--font-size-body);
+  font-size: 14px;
+  transition: border-color var(--motion-fast) var(--ease-standard);
+}
+
+.field input:focus {
+  border-color: var(--color-accent);
+  outline: none;
 }
 
 .field input:focus-visible {
-  outline: 2px solid var(--color-focus);
+  outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+.submitButton {
+  width: 100%;
+  min-height: 40px;
+  margin-top: var(--space-1);
 }
 
 .error {
   margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, transparent);
+  background: color-mix(in srgb, var(--color-danger) 6%, var(--card-bg));
   font-size: 13px;
-  color: var(--color-danger-text, var(--color-text-primary));
+  color: var(--color-danger);
 }
 
 .status {
   margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  border: 1px solid color-mix(in srgb, var(--color-success) 30%, transparent);
+  background: color-mix(in srgb, var(--color-success) 6%, var(--card-bg));
   font-size: 13px;
   color: var(--color-text-primary);
 }
 
 .previewLink {
-  color: var(--color-text-primary);
-  font-weight: 600;
+  color: var(--color-accent);
+  font-weight: 500;
   text-decoration: underline;
 }

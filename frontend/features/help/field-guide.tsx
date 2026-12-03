@@ -126,8 +126,8 @@ export function FieldGuide() {
   }, []);
 
   return <>
-    <button ref={triggerRef} className={styles.trigger} type="button" onClick={open} aria-haspopup="dialog" aria-controls="vc-field-guide">
-      <CircleHelp size={15} /> <span>Field guide</span>
+    <button ref={triggerRef} className={`sidebar-nav-button ${styles.trigger}`} type="button" onClick={open} aria-haspopup="dialog" aria-controls="vc-field-guide">
+      <CircleHelp size={16} strokeWidth={1.5} /> <span>Field guide</span>
     </button>
     <dialog
       ref={dialogRef}
@@ -138,16 +138,16 @@ export function FieldGuide() {
       onClick={(event) => { if (event.target === event.currentTarget) close(); }}
     >
       <header className={styles.header}>
-        <div className={styles.brandMark} aria-hidden="true"><Search size={17} /></div>
+        <div className={styles.brandMark} aria-hidden="true"><Search size={16} strokeWidth={1.5} /></div>
         <div className={styles.heading}>
           <h2 id="vc-field-guide-title">Field guide</h2>
-          <p>Find your next step in the research trail.</p>
+          <p>Find your next step in the research trail</p>
         </div>
-        <button className={styles.close} type="button" onClick={close} aria-label="Close field guide"><X size={17} /></button>
+        <button className={styles.close} type="button" onClick={close} aria-label="Close field guide"><X size={16} strokeWidth={1.5} /></button>
       </header>
       <div className={styles.searchRow}>
-        <Search size={17} aria-hidden="true" />
-        <input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search sourcing, evidence, recovery…" aria-label="Search the field guide" />
+        <Search size={16} strokeWidth={1.5} aria-hidden="true" />
+        <input ref={searchRef} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search sourcing, evidence, recovery" aria-label="Search the field guide" />
         <kbd>Ctrl / ⌘ /</kbd>
       </div>
       <div className={styles.body}>

@@ -1,33 +1,67 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { BriefcaseBusiness, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, BriefcaseBusiness, Check, Copy, Plus, UserPlus } from "lucide-react";
 import { responseData, type Organization } from "./types";
 import styles from "./onboarding-wizard.module.css";
 
 type FundType = "solo" | "fund" | "cvc";
+type CreatedPayload = {
+  organization: Organization;
+  organizations: Organization[];
+  role: "admin" | "member" | "viewer";
+};
 
 const FUND_OPTIONS: Array<{ value: FundType; label: string; hint: string }> = [
   { value: "solo", label: "Solo Investor", hint: "Angel, scout, or solo GP" },
-  { value: "fund", label: "VC Fund", hint: "Shared team diligence & IC" },
+  { value: "fund", label: "VC Fund", hint: "Shared team diligence and IC" },
   { value: "cvc", label: "Corporate VC", hint: "Strategic venture arm" },
 ];
+
+const STAGE_OPTIONS = ["Pre-seed", "Seed", "Series A", "Series B+"];
+const SECTOR_OPTIONS = ["AI & Infra", "Developer Tools", "Climate & Energy", "FinTech", "Enterprise SaaS", "Bio & Health"];
 
 export function OnboardingWizard({
   userEmail,
   onCreated,
+  enableLaunchStep = false,
 }: {
   userEmail: string;
-  onCreated: (payload: { organization: Organization; organizations: Organization[]; role: "admin" | "member" | "viewer" }) => void;
+  onCreated: (payload: CreatedPayload, options?: { openIntake?: boolean }) => void;
+  enableLaunchStep?: boolean;
 }) {
+  const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState("");
   const [fundType, setFundType] = useState<FundType>("fund");
+  const [stages, setStages] = useState<string[]>(["Seed"]);
+  const [sectors, setSectors] = useState<string[]>([]);
   const [thesis, setThesis] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [createdPayload, setCreatedPayload] = useState<CreatedPayload | null>(null);
 
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  // Step 3 optional teammate invite state
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRole, setInviteRole] = useState<"member" | "viewer">("member");
+  const [inviteBusy, setInviteBusy] = useState(false);
+  const [inviteError, setInviteError] = useState("");
+  const [invites, setInvites] = useState<Array<{ email: string; role: string; url: string }>>([]);
+  const [copiedUrl, setCopiedUrl] = useState("");
+
+  const toggleItem = (list: string[], value: string, setter: (next: string[]) => void) => {
+    setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
+  };
+
+  const buildThesisSummary = () => {
+    const parts: string[] = [];
+    if (stages.length > 0) parts.push(`Stages: ${stages.join(", ")}`);
+    if (sectors.length > 0) parts.push(`Sectors: ${sectors.join(", ")}`);
+    if (thesis.trim()) parts.push(thesis.trim());
+    return parts.join(" · ").slice(0, 500);
+  };
+
+  const createWorkspace = async (enterLaunchStep: boolean) => {
+    if (name.trim().length < 2) return;
     setBusy(true);
     setError("");
     try {
@@ -38,11 +72,16 @@ export function OnboardingWizard({
           body: JSON.stringify({
             name: name.trim(),
             fund_type: fundType,
-            thesis_summary: thesis.trim(),
+            thesis_summary: buildThesisSummary(),
           }),
         }),
-      )) as { organization: Organization; organizations: Organization[]; role: "admin" | "member" | "viewer" };
-      onCreated(data);
+      )) as CreatedPayload;
+      if (enterLaunchStep) {
+        setCreatedPayload(data);
+        setStep(3);
+      } else {
+        onCreated(data);
+      }
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Could not create your workspace right now.");
     } finally {
@@ -50,74 +89,305 @@ export function OnboardingWizard({
     }
   };
 
+  const handleStep1Submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (name.trim().length < 2) return;
+    setError("");
+    setStep(2);
+  };
+
+  const handleStep2Submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    void createWorkspace(enableLaunchStep || fundType !== "solo");
+  };
+
+  const handleCreateInvite = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!createdPayload || !inviteEmail.trim()) return;
+    setInviteBusy(true);
+    setInviteError("");
+    try {
+      const data = (await responseData(
+        await fetch(`/api/vc/api/v1/invitations?organizationId=${encodeURIComponent(createdPayload.organization.id)}`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: inviteEmail.trim(), role: inviteRole }),
+        }),
+      )) as { invite_url?: string };
+      if (data.invite_url) {
+        setInvites((current) => [{ email: inviteEmail.trim(), role: inviteRole, url: data.invite_url! }, ...current]);
+        setInviteEmail("");
+      }
+    } catch (reason) {
+      setInviteError(reason instanceof Error ? reason.message : "Could not generate an invitation link.");
+    } finally {
+      setInviteBusy(false);
+    }
+  };
+
+  const copyInviteUrl = async (url: string) => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedUrl(url);
+      window.setTimeout(() => setCopiedUrl(""), 2000);
+    } catch {
+      setCopiedUrl("");
+    }
+  };
+
   return (
     <section className={styles.card} aria-labelledby="onboarding-title">
-      <div className={styles.intro}>
-        <span className="section-kicker">
-          <Sparkles size={14} />
-          Self-serve workspace setup
-        </span>
-        <h2 id="onboarding-title">Create your venture workspace</h2>
-        <p>
-          Start a tenant-isolated workspace for your deals, decks, evidence ledger, and IC memos. You will start as the workspace administrator and can invite teammates anytime.
-        </p>
+      <div className={styles.sidebar}>
+        <div className={styles.intro}>
+          <span className={styles.stepCounter}>Step {step} of 3</span>
+          <h2 id="onboarding-title">Create your venture workspace</h2>
+          <p>
+            Set up a tenant-isolated ledger for deals, pitch decks, claims, and investment committee records. You start as workspace administrator.
+          </p>
+        </div>
+
+        <ol className={styles.stepper} aria-label="Onboarding progress">
+          <li className={step === 1 ? styles.stepActive : step > 1 ? styles.stepDone : styles.stepIdle}>
+            <span className={styles.stepDot}>{step > 1 ? <Check size={14} strokeWidth={2} /> : "01"}</span>
+            <div>
+              <strong>Workspace identity</strong>
+              <small>Fund name and structure</small>
+            </div>
+          </li>
+          <li className={step === 2 ? styles.stepActive : step > 2 ? styles.stepDone : styles.stepIdle}>
+            <span className={styles.stepDot}>{step > 2 ? <Check size={14} strokeWidth={2} /> : "02"}</span>
+            <div>
+              <strong>Investment thesis</strong>
+              <small>Target stages and focus areas</small>
+            </div>
+          </li>
+          <li className={step === 3 ? styles.stepActive : styles.stepIdle}>
+            <span className={styles.stepDot}>03</span>
+            <div>
+              <strong>Team &amp; launch</strong>
+              <small>Optional invites and first intake</small>
+            </div>
+          </li>
+        </ol>
+
         <div className={styles.inviteHint}>
-          <strong>Joining an existing fund?</strong> Ask your fund administrator to send an invitation link for <code>{userEmail}</code>. A matching email domain alone never grants access.
+          <strong>Joining an existing fund?</strong> Ask your workspace administrator to send an email-matched invite link for <code>{userEmail}</code>. A matching email domain alone never grants access.
         </div>
       </div>
 
-      <form className={styles.form} onSubmit={(event) => void submit(event)}>
-        <label className={styles.field}>
-          Workspace or fund name
-          <input
-            required
-            minLength={2}
-            maxLength={120}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="e.g. Northstar Seed Fund"
-          />
-        </label>
+      <div className={styles.main}>
+        {step === 1 && (
+          <form className={styles.form} onSubmit={handleStep1Submit}>
+            <label className={styles.field}>
+              <span>Workspace or fund name</span>
+              <input
+                required
+                minLength={2}
+                maxLength={120}
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Northstar Seed Fund"
+              />
+            </label>
 
-        <div className={styles.field}>
-          <span>Workspace type</span>
-          <div className={styles.fundTypes} role="group" aria-label="Workspace type">
-            {FUND_OPTIONS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                className={styles.fundChoice}
-                aria-pressed={fundType === option.value}
-                onClick={() => setFundType(option.value)}
-              >
-                <strong>{option.label}</strong>
-                <small>{option.hint}</small>
+            <div className={styles.field}>
+              <span>Workspace type</span>
+              <div className={styles.fundTypes} role="group" aria-label="Workspace type">
+                {FUND_OPTIONS.map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={styles.fundChoice}
+                    aria-pressed={fundType === option.value}
+                    onClick={() => setFundType(option.value)}
+                  >
+                    <strong>{option.label}</strong>
+                    <small>{option.hint}</small>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className={styles.actions}>
+              <small>Starts on the Free plan · AI spend stays disabled until configured</small>
+              <div className={styles.actionGroup}>
+                <button
+                  type="button"
+                  className="secondary-button"
+                  disabled={busy || name.trim().length < 2}
+                  onClick={() => void createWorkspace(false)}
+                >
+                  <BriefcaseBusiness size={16} strokeWidth={1.5} />
+                  <span>{busy ? "Creating workspace" : "Create workspace"}</span>
+                </button>
+                <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
+                  <span>Continue to thesis</span>
+                  <ArrowRight size={16} strokeWidth={1.5} />
+                </button>
+              </div>
+            </div>
+          </form>
+        )}
+
+        {step === 2 && (
+          <form className={styles.form} onSubmit={handleStep2Submit}>
+            <div className={styles.field}>
+              <span>Target investment stages</span>
+              <div className={styles.tagGrid} role="group" aria-label="Target investment stages">
+                {STAGE_OPTIONS.map((stage) => (
+                  <button
+                    key={stage}
+                    type="button"
+                    className={styles.tagChoice}
+                    aria-pressed={stages.includes(stage)}
+                    onClick={() => toggleItem(stages, stage, setStages)}
+                  >
+                    {stage}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className={styles.field}>
+              <span>Focus sectors (optional)</span>
+              <div className={styles.tagGrid} role="group" aria-label="Focus sectors">
+                {SECTOR_OPTIONS.map((sector) => (
+                  <button
+                    key={sector}
+                    type="button"
+                    className={styles.tagChoice}
+                    aria-pressed={sectors.includes(sector)}
+                    onClick={() => toggleItem(sectors, sector, setSectors)}
+                  >
+                    {sector}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <label className={styles.field}>
+              <span>Investment thesis (optional)</span>
+              <textarea
+                rows={3}
+                maxLength={500}
+                value={thesis}
+                onChange={(event) => setThesis(event.target.value)}
+                placeholder="Pre-seed and Seed B2B developer tools and AI infrastructure in Europe and North America"
+              />
+            </label>
+
+            {error && (
+              <p className={styles.error} role="alert">
+                {error}
+              </p>
+            )}
+
+            <div className={styles.actions}>
+              <button type="button" className="secondary-button" onClick={() => setStep(1)} disabled={busy}>
+                <ArrowLeft size={16} strokeWidth={1.5} />
+                <span>Back</span>
               </button>
-            ))}
+              <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
+                <BriefcaseBusiness size={16} strokeWidth={1.5} />
+                <span>{busy ? "Creating workspace" : "Create workspace"}</span>
+              </button>
+            </div>
+          </form>
+        )}
+
+        {step === 3 && createdPayload && (
+          <div className={styles.form}>
+            <div className={styles.readyHeader}>
+              <span className={styles.readyBadge}>Workspace active</span>
+              <h3>{createdPayload.organization.name}</h3>
+              <p>
+                Your private workspace is live on the Free tier. Invite partners now or jump straight into your first company dossier.
+              </p>
+            </div>
+
+            <form className={styles.inviteBox} onSubmit={(event) => void handleCreateInvite(event)}>
+              <div className={styles.inviteBoxHead}>
+                <UserPlus size={16} strokeWidth={1.5} />
+                <div>
+                  <strong>Invite a teammate (optional)</strong>
+                  <small>Generates a one-time email-matched link</small>
+                </div>
+              </div>
+              <div className={styles.inviteRow}>
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(event) => setInviteEmail(event.target.value)}
+                  placeholder="partner@fund.vc"
+                  aria-label="Teammate email"
+                />
+                <select
+                  aria-label="Teammate role"
+                  value={inviteRole}
+                  onChange={(event) => setInviteRole(event.target.value as "member" | "viewer")}
+                >
+                  <option value="member">Member</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <button type="submit" className="secondary-button" disabled={inviteBusy || !inviteEmail.trim()}>
+                  {inviteBusy ? "Creating" : "Create link"}
+                </button>
+              </div>
+              {inviteError && (
+                <p className={styles.error} role="alert">
+                  {inviteError}
+                </p>
+              )}
+              {invites.length > 0 && (
+                <ul className={styles.inviteList}>
+                  {invites.map((item) => (
+                    <li key={item.url}>
+                      <div>
+                        <strong>{item.email}</strong>
+                        <small>{item.role}</small>
+                      </div>
+                      <button
+                        type="button"
+                        className="secondary-button"
+                        onClick={() => void copyInviteUrl(item.url)}
+                      >
+                        <Copy size={14} strokeWidth={1.5} />
+                        <span>{copiedUrl === item.url ? "Copied" : "Copy link"}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </form>
+
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => onCreated(createdPayload, { openIntake: true })}
+              >
+                <Plus size={16} strokeWidth={1.5} />
+                <span>Add first company</span>
+              </button>
+              <button
+                type="button"
+                className="primary-button"
+                onClick={() => onCreated(createdPayload)}
+              >
+                <span>Open workspace</span>
+                <ArrowRight size={16} strokeWidth={1.5} />
+              </button>
+            </div>
           </div>
-        </div>
-
-        <label className={styles.field}>
-          Investment thesis (optional)
-          <textarea
-            rows={2}
-            maxLength={500}
-            value={thesis}
-            onChange={(event) => setThesis(event.target.value)}
-            placeholder="e.g. Pre-seed & Seed B2B developer tools and AI infrastructure in Europe and North America."
-          />
-        </label>
-
-        {error && <p className={styles.error} role="alert">{error}</p>}
-
-        <div className={styles.actions}>
-          <small>Starts on the Free plan · AI spend stays disabled until configured</small>
-          <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
-            <BriefcaseBusiness size={16} />
-            {busy ? "Creating workspace…" : "Create workspace"}
-          </button>
-        </div>
-      </form>
+        )}
+      </div>
     </section>
   );
 }

@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
-import { MessageSquareText, Send, Sparkles } from "lucide-react";
+import { MessageSquareText, Send } from "lucide-react";
 import { dateLabel, isOrganizationAccessRevoked, responseData } from "../workspace/types";
 import styles from "./investor-chat.module.css";
 
@@ -111,12 +111,9 @@ export function InvestorChat({
     <section className={styles.panel} aria-label="Grounded Investor Chat">
       <header className={styles.header}>
         <div>
-          <span className="section-kicker">
-            <Sparkles size={13} />
-            Evidence-grounded Q&amp;A
-          </span>
+          <span className="section-kicker">Evidence-grounded Q&amp;A</span>
           <h4>
-            <MessageSquareText size={14} style={{ verticalAlign: "middle", marginRight: 6 }} />
+            <MessageSquareText size={16} strokeWidth={1.5} style={{ verticalAlign: "middle", marginRight: 8 }} />
             Investor Chat <span>({messages.length})</span>
           </h4>
         </div>

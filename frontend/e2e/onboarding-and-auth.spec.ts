@@ -66,13 +66,22 @@ test("self-serve onboarding creates a new organization workspace and lands in th
   await expect(page.getByText("Aurora Seed Ventures · private research")).toBeVisible();
 });
 
-test("anonymous sign-in landing page exposes Google and Email authentication options", async ({ browser }) => {
+test("anonymous landing page renders interactive dossier preview, workflow, plans, and auth options", async ({ browser }) => {
   const context = await browser.newContext({
     extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" },
   });
   const page = await context.newPage();
   await page.goto("/");
-  await expect(page.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Venture diligence where every claim keeps its source" })).toBeVisible();
+  await expect(page.getByText("Illustrative dossier · not live research")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Decision Lab" }).click();
+  await expect(page.getByLabel("Conviction weight")).toBeVisible();
+  await page.getByRole("tab", { name: "IC memo" }).click();
+  await expect(page.getByText("Investment Committee Memo · v3")).toBeVisible();
+
+  await expect(page.getByRole("heading", { name: "Transparent workspace tiers" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Continue with Google/ }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Magic link" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
@@ -81,6 +90,84 @@ test("anonymous sign-in landing page exposes Google and Email authentication opt
   await expect(page.getByLabel("Work email")).toBeVisible();
   await expect(page.getByLabel("Password")).toBeVisible();
   await context.close();
+});
+
+test("multi-step onboarding supports thesis setup, teammate invites, and workspace launch", async ({ page }) => {
+  await page.route("**/api/organizations**", async (route) => {
+    if (route.request().method() === "POST") {
+      const payload = route.request().postDataJSON() as { name?: string; fund_type?: string; thesis_summary?: string };
+      expect(payload.name).toBe("Meridian Deep Tech");
+      expect(payload.fund_type).toBe("fund");
+      expect(payload.thesis_summary).toContain("Series A");
+      expect(payload.thesis_summary).toContain("AI & Infra");
+      return route.fulfill({
+        status: 201,
+        json: {
+          organization: { id: "org_meridian", name: "Meridian Deep Tech", deletion_status: "active", purge_after: null },
+          organizations: [{ id: "org_meridian", name: "Meridian Deep Tech", deletion_status: "active", purge_after: null }],
+          role: "admin",
+        },
+      });
+    }
+    return route.fulfill({
+      json: {
+        organization: { id: "org_meridian", name: "Meridian Deep Tech", deletion_status: "active", purge_after: null },
+        organizations: [{ id: "org_meridian", name: "Meridian Deep Tech", deletion_status: "active", purge_after: null }],
+        role: "admin",
+      },
+    });
+  });
+  await page.route("**/api/vc/api/v1/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname;
+    if (path.endsWith("/invitations") && req.method() === "POST") {
+      return route.fulfill({ status: 201, json: { invite_url: "https://app.example.test/accept-invitation?token=tok123" } });
+    }
+    if (path.endsWith("/companies/search")) return route.fulfill({ json: { results: [], next_cursor: null } });
+    if (path.endsWith("/jobs")) return route.fulfill({ json: { jobs: [] } });
+    if (path.endsWith("/watchlists")) return route.fulfill({ json: { watchlists: [] } });
+    if (path.endsWith("/signals")) return route.fulfill({ json: { signals: [] } });
+    if (path.endsWith("/saved-searches")) return route.fulfill({ json: { saved_searches: [] } });
+    if (path.endsWith("/members")) return route.fulfill({ json: { members: [] } });
+    if (path.endsWith("/notifications")) return route.fulfill({ json: { notifications: [] } });
+    if (path.endsWith("/integrations/slack")) return route.fulfill({ json: { configured: false } });
+    if (path.endsWith("/budgets")) return route.fulfill({ json: { daily_limit_usd: 0, monthly_limit_usd: 0, storage_limit_bytes: 0, spending_enabled: false } });
+    if (path.endsWith("/operations/overview")) {
+      return route.fulfill({
+        json: {
+          generated_at: "2026-12-03T00:00:00Z",
+          queue: { queued: 0, running: 0, awaiting_review: 0, failed_last_7d: 0, oldest_queued_seconds: 0 },
+          provider_usage_30d: { settled_usd: 0 },
+          provider_usage_outstanding: { reserved_usd: 0 },
+          provider_reviews_pending: 0,
+          storage: { used_bytes: 0, reserved_bytes: 0, limit_bytes: 0 },
+        },
+      });
+    }
+    if (path.endsWith("/organization")) return route.fulfill({ json: { deletion_status: "active", deleted_at: null, purge_after: null } });
+    return route.fulfill({ json: {} });
+  });
+
+  await page.goto("/onboarding");
+  await expect(page.getByText("Step 1 of 3")).toBeVisible();
+  await page.getByLabel("Workspace or fund name").fill("Meridian Deep Tech");
+  await page.getByRole("button", { name: /VC Fund/ }).click();
+  await page.getByRole("button", { name: "Continue to thesis" }).click();
+
+  await expect(page.getByText("Step 2 of 3")).toBeVisible();
+  await page.getByRole("button", { name: "Series A" }).click();
+  await page.getByRole("button", { name: "AI & Infra" }).click();
+  await page.getByLabel("Investment thesis (optional)").fill("European deep-tech infrastructure");
+  await page.getByRole("button", { name: "Create workspace" }).click();
+
+  await expect(page.getByText("Step 3 of 3")).toBeVisible();
+  await expect(page.getByText("Workspace active")).toBeVisible();
+  await page.getByLabel("Teammate email").fill("partner@meridian.vc");
+  await page.getByRole("button", { name: "Create link" }).click();
+  await expect(page.getByText("partner@meridian.vc")).toBeVisible();
+
+  await page.getByRole("button", { name: "Open workspace" }).click();
+  await expect(page.getByText("Meridian Deep Tech · private research")).toBeVisible();
 });
 
 test("cold-start wake-up banner appears on 503 service_waking_up and recovers automatically", async ({ page }) => {

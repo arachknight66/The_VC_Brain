@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { Sparkles } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { responseData } from "../workspace/types";
 import styles from "./nl-search-bar.module.css";
 
@@ -65,8 +65,8 @@ export function NlSearchBar({
   return (
     <details className={styles.panel}>
       <summary className={styles.summary}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-          <Sparkles size={14} />
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+          <SlidersHorizontal size={16} strokeWidth={1.5} />
           Natural-language filter search
         </span>
         <small>Compound queries</small>

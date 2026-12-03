@@ -35,21 +35,22 @@ test("defines layered theme and component tokens for the expressive workspace", 
   assert.match(css, /--font-size-body:\s*14px/);
   assert.match(css, /font-size:\s*var\(--font-size-body\)/);
   assert.match(css, /--radius-control:/);
-  assert.match(css, /--button-primary-bg:\s*var\(--primitive-lime-400\)/);
+  assert.match(css, /--button-primary-bg:\s*var\(--primitive-forest-600\)/);
   assert.match(css, /\.primary-button\s*\{[^}]*background:\s*var\(--button-primary-bg\)/s);
   assert.match(css, /html\[data-theme="dark"\][\s\S]*--color-text-primary:/);
 });
 
 test("declares the multi-provider sign-in boundary for anonymous users", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const landing = await readFile(new URL("../features/landing/landing-page.tsx", import.meta.url), "utf8");
   const signInPanel = await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8");
-  assert.match(page, /The VC Brain/);
-  assert.match(page, /Sign in to your investment operating system/);
+  const landingSurface = `${page}\n${landing}`;
+  assert.match(landingSurface, /The VC Brain/);
+  assert.match(landingSurface, /Start a workspace/);
   assert.match(signInPanel, /Continue with Google/);
   assert.match(signInPanel, /Continue with Microsoft/);
   assert.match(signInPanel, /Send magic sign-in link/);
-  assert.match(page, /Illustrative sample · not live research/);
-  assert.match(page, /Synthetic sample · no decision value/);
+  assert.match(landingSurface, /Illustrative dossier · not live research/);
   assert.match(page, /api\/auth\/google\/start/);
   assert.match(page, /api\/auth\/microsoft\/start/);
   assert.match(page, /dynamic = "force-dynamic"/);
@@ -94,8 +95,9 @@ test("enforces authenticated multi-user workspace persistence", async () => {
   assert.match(authCallback, /Invalid Google login state/);
   assert.match(authCallback, /error_description/);
   assert.match(authCallback, /verifyGoogleIdToken/);
-  assert.match(await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8"), /Continue with Google/);
-  assert.match(page, /prefetch=\{false\}/);
+  const signInSource = await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8");
+  assert.match(signInSource, /Continue with Google/);
+  assert.match(signInSource, /prefetch=\{false\}/);
   assert.match(page, /return <ProductWorkspace currentUser=\{user\} \/>/);
   assert.doesNotMatch(page, /VCWorkspace|VC_BRAIN_PRODUCT_PREVIEW|NODE_ENV === "production"/);
   assert.match(proxyRoute, /VC_BRAIN_BACKEND_URL/);

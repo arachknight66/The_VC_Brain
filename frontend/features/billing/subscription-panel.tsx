@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Check, CreditCard, Sparkles, X } from "lucide-react";
+import { Check, CreditCard, X } from "lucide-react";
 import { dateLabel, responseData } from "../workspace/types";
 import styles from "./subscription-panel.module.css";
 
@@ -148,12 +148,12 @@ export function SubscriptionPanel({
     <>
       <button
         type="button"
-        className={`secondary-button ${styles.trigger}`}
+        className={`sidebar-nav-button ${styles.trigger}`}
         onClick={openDialog}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
-        <CreditCard size={14} />
+        <CreditCard size={16} strokeWidth={1.5} />
         <span>Plan</span>
       </button>
 
@@ -168,14 +168,11 @@ export function SubscriptionPanel({
           <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="subscription-dialog-title">
             <header className={styles.header}>
               <div>
-                <span className="section-kicker">
-                  <Sparkles size={14} />
-                  Subscription &amp; quotas
-                </span>
+                <span className="section-kicker">Subscription and quotas</span>
                 <h2 id="subscription-dialog-title">Workspace plan &amp; usage</h2>
               </div>
               <button type="button" className="icon-button" aria-label="Close subscription dialog" onClick={() => setOpen(false)}>
-                <X size={16} />
+                <X size={16} strokeWidth={1.5} />
               </button>
             </header>
 

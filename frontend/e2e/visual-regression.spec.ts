@@ -93,3 +93,42 @@ test("company search API failure is visible", async ({ page }) => {
   await expect(page.locator(".product-error[role=alert]")).toContainText("Company search is temporarily unavailable.");
   await capture(page, "workspace-api-failure");
 });
+
+test("landing page visual baseline · light", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
+    extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" },
+  });
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole("heading", { name: "Venture diligence where every claim keeps its source" })).toBeVisible();
+  await expect(page).toHaveScreenshot("landing-page-light.png", {
+    fullPage: true,
+    animations: "disabled",
+    caret: "hide",
+    scale: "css",
+  });
+  await context.close();
+});
+
+test("onboarding wizard visual baseline · light", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("vc-brain-theme", "light");
+  });
+  await page.route("**/api/organizations**", (route) => route.fulfill({
+    status: 403,
+    json: { error: "no_membership", organizations: [] },
+  }));
+  await page.goto("/onboarding");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole("heading", { name: "Create your venture workspace" })).toBeVisible();
+  await expect(page).toHaveScreenshot("onboarding-wizard-light.png", {
+    fullPage: true,
+    animations: "disabled",
+    caret: "hide",
+    scale: "css",
+  });
+});
