@@ -14,6 +14,7 @@ import { ProductBudget } from "../features/operations/budget-panel";
 import { ProductSlackNotifications } from "../features/operations/slack-notifications";
 import { SemanticIndexAction, SemanticSearchPanel } from "./semantic-search-panel";
 import { DensityToggle, ThemeToggle } from "../features/workspace/preferences";
+import { OnboardingWizard } from "../features/workspace/onboarding-wizard";
 import { ProductInvite, ProductTeamAccess } from "../features/admin/team-access";
 import { ProductOrganizationExport, ProductOrganizationLifecycle } from "../features/admin/organization-lifecycle";
 import { CompanyStageEditor, CompanyTaskEditor } from "../features/diligence/company-task-editor";
@@ -312,6 +313,18 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         window.history.replaceState(null, "", url);
         setOrganizations(data.organizations ?? []);
         setOrganization(null);
+        return;
+      }
+      if (response.status === 403 && data.error === "no_membership") {
+        activeOrganizationId.current = null;
+        const url = new URL(window.location.href);
+        url.searchParams.delete("organizationId");
+        url.searchParams.delete("company");
+        window.history.replaceState(null, "", url);
+        setOrganizations([]);
+        setOrganization(null);
+        setRole("");
+        setPageError("");
         return;
       }
       if (!response.ok) throw Object.assign(new Error(data.error || "Workspace access is unavailable."), { status: response.status });
@@ -1393,7 +1406,20 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     {organizations.length > 0 && !organization && !loadingOrganizations && <section className="product-org-picker"><span className="section-kicker">Pick your workspace</span><p>You belong to more than one investment team. Choose where this research should live.</p><div>{organizations.map((item) => <button key={item.id} className="org-choice" onClick={() => void loadOrganizations(item.id)}><BriefcaseBusiness size={18} /><span>{item.name}</span><ArrowUpRight size={16} /></button>)}</div></section>}
 
     {loadingOrganizations && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={18} />Checking your private workspace…</section>}
-    {!loadingOrganizations && !organization && !organizations.length && !pageError && <section className="product-state-card"><ShieldCheck size={20} /><div><strong>No team access yet</strong><p>Ask a fund administrator to invite this exact Google account. A matching company email alone does not grant access.</p></div></section>}
+    {!loadingOrganizations && !organization && !organizations.length && !pageError && (
+      <OnboardingWizard
+        userEmail={currentUser.email}
+        onCreated={(data) => {
+          activeOrganizationId.current = data.organization.id;
+          const url = new URL(window.location.href);
+          url.searchParams.set("organizationId", data.organization.id);
+          window.history.replaceState(null, "", url);
+          setOrganizations(data.organizations);
+          setOrganization(data.organization);
+          setRole(data.role);
+        }}
+      />
+    )}
     {pageError && <div className="product-error" role="alert"><CircleAlert size={17} /><span>{pageError}</span><button className="secondary-button" onClick={retryPageError}>Retry</button></div>}
 
     {organization?.deletion_status === "pending" && <section className="product-deletion-state" aria-labelledby="deletion-state-title">

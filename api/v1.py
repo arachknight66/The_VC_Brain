@@ -58,9 +58,22 @@ from api.schemas.v1 import (
     CompanyStagePatch,
     CompanyTaskCreate,
     CompanyTaskPatch,
+    OrganizationCreate,
+    EmailRegisterRequest,
+    EmailLoginRequest,
+    MagicLinkRequest,
+    MagicLinkVerifyRequest,
+)
+from api.routers.auth import (
+    register_email_account,
+    login_email_account,
+    request_magic_link,
+    verify_magic_link,
+    router as auth_router,
 )
 from api.routers.organizations import (
     get_organization_context,
+    create_organization,
     get_organization_lifecycle,
     request_organization_deletion,
     restore_organization,
@@ -149,6 +162,7 @@ from api.routers.scenarios import (
 )
 
 router = APIRouter(prefix="/api/v1", tags=["v1"])
+router.include_router(auth_router)
 router.include_router(organizations_router)
 router.include_router(sourcing_router)
 router.include_router(intake_router)

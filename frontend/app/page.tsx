@@ -1,11 +1,14 @@
-import { ArrowRight, CheckCircle2, LockKeyhole, Radar, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, CheckCircle2, Radar, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
 import ProductWorkspace from "./product-workspace";
 import { getAppUser } from "./app-auth";
+import { microsoftOAuthConfigured } from "./microsoft-auth";
+import { SignInPanel } from "../features/auth/sign-in-panel";
 
 export const dynamic = "force-dynamic";
 
 const loginHref = "/api/auth/google/start?return_to=%2F";
+const microsoftLoginHref = "/api/auth/microsoft/start?return_to=%2F";
 
 export default async function Page({
   searchParams,
@@ -56,14 +59,11 @@ export default async function Page({
             </p>
           )}
           <div className="landing-actions">
-            <Link prefetch={false} className="primary-button landing-primary" href={loginHref}>
-              Continue with Google
-              <ArrowRight size={16} />
-            </Link>
-            <span className="login-assurance">
-              <LockKeyhole size={14} />
-              Google sign-in plus a team invitation
-            </span>
+            <SignInPanel
+              googleHref={loginHref}
+              microsoftHref={microsoftLoginHref}
+              microsoftEnabled={microsoftOAuthConfigured()}
+            />
           </div>
         </div>
 

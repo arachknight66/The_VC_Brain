@@ -90,6 +90,34 @@ def configured_organization_ids() -> list[str]:
     return list(dict.fromkeys(item.strip() for item in raw.split(",") if item.strip()))
 
 
+def blocked_organization_ids() -> set[str]:
+    raw = os.getenv("VC_BRAIN_WORKER_BLOCKED_ORGANIZATION_IDS", "")
+    return {item.strip() for item in raw.split(",") if item.strip()}
+
+
+def discover_active_organization_ids(limit: int = 100) -> list[str]:
+    """Discover organizations with pending queue/outbox/watchlist/purge work."""
+    from api.database import DatabaseUnavailable, tenant_connection
+
+    blocked = blocked_organization_ids()
+    try:
+        with tenant_connection("worker-discovery", "worker") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT organization_id FROM vc_list_worker_candidate_organizations(%s)",
+                    (limit,),
+                )
+                return [
+                    row[0] for row in cursor.fetchall()
+                    if row and row[0] and row[0] not in blocked
+                ]
+    except DatabaseUnavailable:
+        return []
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Dynamic organization discovery failed reason=%s", exc.__class__.__name__)
+        return []
+
+
 def _reservation_amount() -> Decimal | None:
     raw = os.getenv("VC_BRAIN_EVALUATION_RESERVATION_USD", "").strip()
     if not raw:
@@ -936,24 +964,35 @@ def process_organization_deletion_purge(lease: JobLease, jobs: PostgresJobReposi
 
 
 class BoundedWorker:
-    """Single-consumer worker with an explicit organization allowlist."""
+    """Single-consumer worker supporting dynamic active-org discovery or explicit allowlist."""
 
     def __init__(self, organization_ids: list[str] | None = None, jobs: PostgresJobRepository | None = None):
-        self.organization_ids = organization_ids if organization_ids is not None else configured_organization_ids()
+        static_ids = organization_ids if organization_ids is not None else configured_organization_ids()
+        self._explicit_allowlist = organization_ids is not None or bool(static_ids)
+        self.organization_ids = list(static_ids)
         self.jobs = jobs or PostgresJobRepository()
         self.worker_id = f"{os.getenv('HOSTNAME', 'worker')}:{uuid.uuid4().hex[:12]}"
         self.stop_event = threading.Event()
         self._next_organization_index = 0
         self._next_storage_reconcile_at: dict[str, float] = {}
 
+    def _current_organizations(self) -> list[str]:
+        blocked = blocked_organization_ids()
+        if self._explicit_allowlist:
+            return [org_id for org_id in self.organization_ids if org_id not in blocked]
+        discovered = discover_active_organization_ids()
+        self.organization_ids = discovered
+        return discovered
+
     def run_once(self) -> bool:
-        organization_count = len(self.organization_ids)
+        organizations = self._current_organizations()
+        organization_count = len(organizations)
         if not organization_count:
             return False
         start_index = self._next_organization_index % organization_count
         for offset in range(organization_count):
             organization_index = (start_index + offset) % organization_count
-            organization_id = self.organization_ids[organization_index]
+            organization_id = organizations[organization_index]
             storage_url = os.getenv("VC_BRAIN_SUPABASE_URL", "").strip()
             storage_key = os.getenv("VC_BRAIN_SUPABASE_SERVICE_KEY", "").strip()
             now = time.monotonic()
@@ -1027,10 +1066,11 @@ class BoundedWorker:
         return False
 
     def run_forever(self) -> None:
-        if not self.organization_ids:
-            logger.error("Worker disabled: set VC_BRAIN_WORKER_ORGANIZATION_IDS explicitly")
+        if self._explicit_allowlist and not self.organization_ids:
+            logger.error("Worker disabled: set VC_BRAIN_WORKER_ORGANIZATION_IDS explicitly or leave empty for dynamic discovery")
             return
-        logger.info("Bounded worker started organizations=%d", len(self.organization_ids))
+        mode_label = f"allowlist={len(self.organization_ids)}" if self._explicit_allowlist else "dynamic-discovery"
+        logger.info("Bounded worker started mode=%s", mode_label)
         while not self.stop_event.is_set():
             if not self.run_once():
                 self.stop_event.wait(POLL_SECONDS)

@@ -1,0 +1,178 @@
+"use client";
+
+import { type FormEvent, useState } from "react";
+import { ArrowRight, LockKeyhole, Mail, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import styles from "./sign-in-panel.module.css";
+
+type AuthMode = "magic" | "signin" | "signup";
+
+export function SignInPanel({
+  googleHref,
+  microsoftHref,
+  microsoftEnabled,
+}: {
+  googleHref: string;
+  microsoftHref: string;
+  microsoftEnabled: boolean;
+}) {
+  const router = useRouter();
+  const [mode, setMode] = useState<AuthMode>("magic");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [status, setStatus] = useState("");
+  const [previewUrl, setPreviewUrl] = useState("");
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setStatus("");
+    setPreviewUrl("");
+    try {
+      if (mode === "magic") {
+        const res = await fetch("/api/auth/email/magic-link", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, return_to: "/" }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          delivery_mode?: string;
+          preview_url?: string;
+        };
+        if (!res.ok) throw new Error(data.error || "Could not send sign-in link");
+        if (data.delivery_mode === "unconfigured") {
+          setError("Email delivery is not configured yet. Use Google, Microsoft, or email + password.");
+        } else {
+          setStatus("Check your inbox for a one-time sign-in link (expires in 15 minutes).");
+          if (data.preview_url) setPreviewUrl(data.preview_url);
+        }
+        return;
+      }
+
+      const endpoint = mode === "signup" ? "/api/auth/email/register" : "/api/auth/email/login";
+      const payload = mode === "signup" ? { email, password, display_name: displayName } : { email, password };
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error || "Authentication failed");
+      router.refresh();
+      router.push("/");
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Authentication failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className={styles.panel}>
+      <div className={styles.oauthRow}>
+        <Link prefetch={false} className="primary-button landing-primary" href={googleHref}>
+          Continue with Google
+          <ArrowRight size={16} />
+        </Link>
+        {microsoftEnabled && (
+          <Link prefetch={false} className="secondary-button" href={microsoftHref}>
+            Continue with Microsoft
+            <ArrowRight size={15} />
+          </Link>
+        )}
+      </div>
+
+      <span className="login-assurance">
+        <LockKeyhole size={14} />
+        Sign in with Google{microsoftEnabled ? ", Microsoft," : ""} or email to start or join a fund workspace
+      </span>
+
+      <div className={styles.divider} role="separator">
+        <span>or continue with email</span>
+      </div>
+
+      <div className={styles.modeTabs} role="group" aria-label="Email authentication method">
+        <button type="button" className={styles.modeTab} aria-pressed={mode === "magic"} onClick={() => { setMode("magic"); setError(""); setStatus(""); }}>
+          Magic link
+        </button>
+        <button type="button" className={styles.modeTab} aria-pressed={mode === "signin"} onClick={() => { setMode("signin"); setError(""); setStatus(""); }}>
+          Sign in
+        </button>
+        <button type="button" className={styles.modeTab} aria-pressed={mode === "signup"} onClick={() => { setMode("signup"); setError(""); setStatus(""); }}>
+          Create account
+        </button>
+      </div>
+
+      <form className={styles.form} onSubmit={(event) => void submit(event)}>
+        {mode === "signup" && (
+          <label className={styles.field}>
+            Full name
+            <input
+              required
+              type="text"
+              maxLength={120}
+              value={displayName}
+              onChange={(event) => setDisplayName(event.target.value)}
+              placeholder="Ada Partner"
+              autoComplete="name"
+            />
+          </label>
+        )}
+        <label className={styles.field}>
+          Work email
+          <input
+            required
+            type="email"
+            maxLength={320}
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+            placeholder="partner@fund.vc"
+            autoComplete="email"
+          />
+        </label>
+        {mode !== "magic" && (
+          <label className={styles.field}>
+            Password
+            <input
+              required
+              type="password"
+              minLength={mode === "signup" ? 10 : 1}
+              maxLength={128}
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              placeholder={mode === "signup" ? "At least 10 characters" : "Enter your password"}
+              autoComplete={mode === "signup" ? "new-password" : "current-password"}
+            />
+          </label>
+        )}
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        {status && (
+          <p className={styles.status} role="status">
+            {status}{" "}
+            {previewUrl && (
+              <a className={styles.previewLink} href={previewUrl}>
+                Open local sign-in link
+              </a>
+            )}
+          </p>
+        )}
+        <button className="secondary-button" type="submit" disabled={busy}>
+          {mode === "magic" ? <Mail size={15} /> : <Sparkles size={15} />}
+          {busy
+            ? "Working…"
+            : mode === "magic"
+              ? "Send magic sign-in link"
+              : mode === "signup"
+                ? "Create email account"
+                : "Sign in with email"}
+        </button>
+      </form>
+    </div>
+  );
+}

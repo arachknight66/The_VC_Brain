@@ -40,16 +40,18 @@ test("defines layered theme and component tokens for the expressive workspace", 
   assert.match(css, /html\[data-theme="dark"\][\s\S]*--color-text-primary:/);
 });
 
-test("declares the Google OAuth sign-in boundary for anonymous users", async () => {
+test("declares the multi-provider sign-in boundary for anonymous users", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
+  const signInPanel = await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8");
   assert.match(page, /The VC Brain/);
   assert.match(page, /Sign in to your investment operating system/);
-  assert.match(page, /Continue with Google/);
+  assert.match(signInPanel, /Continue with Google/);
+  assert.match(signInPanel, /Continue with Microsoft/);
+  assert.match(signInPanel, /Send magic sign-in link/);
   assert.match(page, /Illustrative sample · not live research/);
   assert.match(page, /Synthetic sample · no decision value/);
   assert.match(page, /api\/auth\/google\/start/);
-  assert.match(page, /Illustrative sample · not live research/);
-  assert.match(page, /Synthetic sample · no decision value/);
+  assert.match(page, /api\/auth\/microsoft\/start/);
   assert.match(page, /dynamic = "force-dynamic"/);
 });
 
@@ -92,7 +94,7 @@ test("enforces authenticated multi-user workspace persistence", async () => {
   assert.match(authCallback, /Invalid Google login state/);
   assert.match(authCallback, /error_description/);
   assert.match(authCallback, /verifyGoogleIdToken/);
-  assert.match(page, /Continue with Google/);
+  assert.match(await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8"), /Continue with Google/);
   assert.match(page, /prefetch=\{false\}/);
   assert.match(page, /return <ProductWorkspace currentUser=\{user\} \/>/);
   assert.doesNotMatch(page, /VCWorkspace|VC_BRAIN_PRODUCT_PREVIEW|NODE_ENV === "production"/);

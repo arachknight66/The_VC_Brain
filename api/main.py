@@ -85,10 +85,11 @@ async def require_identity_assertion(request: Request, call_next):
 
     invitation_acceptance = request.url.path == "/api/v1/invitations/accept"
     organization_context = request.url.path == "/api/v1/organizations"
+    auth_service_route = request.url.path.startswith("/api/v1/auth/")
     organization_lifecycle_access = request.url.path in {
         "/api/v1/organization", "/api/v1/organization/restore",
     }
-    if not invitation_acceptance and not organization_context:
+    if not invitation_acceptance and not organization_context and not auth_service_route:
         try:
             if organization_lifecycle_access:
                 active_role = await run_in_threadpool(current_membership, identity, allow_deletion_pending=True)
@@ -155,12 +156,7 @@ def start_bounded_worker() -> None:
         return
     from api.worker import BoundedWorker, configured_organization_ids
 
-    organization_ids = configured_organization_ids()
-    if not organization_ids:
-        logging.getLogger("vc_brain.worker").error(
-            "Inline worker requested but VC_BRAIN_WORKER_ORGANIZATION_IDS is empty; worker remains off"
-        )
-        return
+    organization_ids = configured_organization_ids() or None
     _inline_worker = BoundedWorker(organization_ids=organization_ids)
     _inline_worker_thread = threading.Thread(
         target=_inline_worker.run_forever,

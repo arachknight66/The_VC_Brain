@@ -169,6 +169,16 @@ def main() -> None:
                 sql.Identifier(runtime_role)
             )
         )
+        for protected_table in (
+            "vc_user_credentials",
+            "vc_user_oauth_identities",
+            "vc_auth_email_tokens",
+        ):
+            connection.execute(
+                sql.SQL("REVOKE ALL PRIVILEGES ON TABLE {} FROM PUBLIC, {}").format(
+                    sql.Identifier(protected_table), sql.Identifier(runtime_role)
+                )
+            )
         connection.execute(
             sql.SQL("GRANT USAGE, SELECT ON SEQUENCE vc_job_events_cursor_seq TO {}").format(
                 sql.Identifier(runtime_role)
@@ -215,6 +225,19 @@ def main() -> None:
                 sql.Identifier(runtime_role)
             )
         )
+        for fn_signature in (
+            "vc_upsert_auth_user(text, text, text, boolean)",
+            "vc_lookup_user_credential(text)",
+            "vc_create_auth_email_token(text, text, text, text, timestamptz)",
+            "vc_consume_auth_email_token(text, text)",
+            "vc_create_self_serve_organization(text, text, text, text, text, text, text, integer)",
+            "vc_list_worker_candidate_organizations(integer)",
+        ):
+            connection.execute(
+                sql.SQL("GRANT EXECUTE ON FUNCTION " + fn_signature + " TO {}").format(
+                    sql.Identifier(runtime_role)
+                )
+            )
     print("PostgreSQL migrations applied")
 
 

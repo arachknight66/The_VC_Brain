@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { getAppSessionUser } from "./auth-session";
 import { getGoogleUser, googleOAuthConfigured, type GoogleUser } from "./google-auth";
 
 export type AppUser = GoogleUser & {
@@ -31,6 +32,8 @@ async function allowGuestAccess(): Promise<boolean> {
   return Boolean(host && isLoopbackHost(host) && (!forwardedHosts || forwardedHosts.every(isLoopbackHost)));
 }
 export async function getAppUser(): Promise<AppUser | null> {
+  const appSessionUser = await getAppSessionUser();
+  if (appSessionUser) return { ...appSessionUser, authenticated: true };
   const user = await getGoogleUser();
   if (user) return { ...user, authenticated: true };
   if (await allowGuestAccess()) {

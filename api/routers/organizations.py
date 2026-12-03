@@ -85,6 +85,7 @@ from api.schemas.v1 import (
     MetricObservationCreate,
     MetricObservationReview,
     OrganizationBudgetUpdate,
+    OrganizationCreate,
     OrganizationDeletionConfirmation,
     SavedSearchCreate,
     SemanticIndexAccepted,
@@ -128,6 +129,65 @@ def get_organization_context(request: Request, organization_id: str | None = Que
         "organization": {key: selected[key] for key in ("id", "name", "deleted_at", "purge_after", "deletion_status")},
         "organizations": public_organizations,
         "role": selected["role"],
+    }
+
+
+@router.post("/organizations", status_code=201)
+def create_organization(payload: OrganizationCreate, request: Request) -> dict:
+    """Allow an authenticated user to create a self-serve organization workspace."""
+    identity = _identity(request)
+    org_id = f"org_{uuid.uuid4().hex[:16]}"
+    max_orgs = int(os.getenv("VC_BRAIN_MAX_ORGS_PER_USER", "5") or "5")
+    display_name = payload.display_name or identity.email.split("@", 1)[0]
+    try:
+        with tenant_connection("organization-context", identity.user_id) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """SELECT id, name, fund_type, thesis_summary, deleted_at, purge_after, deletion_status
+                       FROM vc_create_self_serve_organization(%s, %s, %s, %s, %s, %s, %s, %s)""",
+                    (
+                        org_id,
+                        payload.name,
+                        payload.fund_type,
+                        payload.thesis_summary,
+                        identity.user_id,
+                        identity.email,
+                        display_name,
+                        max_orgs,
+                    ),
+                )
+                row = cursor.fetchone()
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail="Organization service unavailable") from exc
+    except Exception as exc:  # noqa: BLE001
+        if "organization_limit_reached" in str(exc):
+            raise HTTPException(
+                status_code=403,
+                detail=f"You have reached the limit of {max_orgs} active workspaces on your account.",
+            ) from exc
+        raise
+
+    created = {
+        "id": row[0],
+        "name": row[1],
+        "fund_type": row[2],
+        "thesis_summary": row[3],
+        "deleted_at": row[4].isoformat() if row[4] else None,
+        "purge_after": row[5].isoformat() if row[5] else None,
+        "deletion_status": row[6],
+    }
+    try:
+        organizations = list_user_organizations(identity)
+    except DatabaseUnavailable:
+        organizations = [{**created, "role": "admin"}]
+    public_organizations = [
+        {key: item[key] for key in ("id", "name", "deleted_at", "purge_after", "deletion_status")}
+        for item in organizations
+    ]
+    return {
+        "organization": {key: created[key] for key in ("id", "name", "deleted_at", "purge_after", "deletion_status")},
+        "organizations": public_organizations,
+        "role": "admin",
     }
 
 @router.get("/organization")
