@@ -1,6 +1,7 @@
 .git
 .github
 .next
+.next-*
 .venv
 __pycache__
 *.py[cod]
@@ -14,12 +15,14 @@ __pycache__
 .env
 .env.*
 !.env.example
-frontend/node_modules
-frontend/.next
-frontend/out
-frontend/coverage
+backups
+docs
+frontend
+tests
 node_modules
 coverage
 dist
 build
+playwright-report
+test-results
 experimental-scale-mockup

@@ -16,7 +16,11 @@ services:
       - key: VC_BRAIN_STORAGE_BUCKET
         value: vc-brain-private-decks
       - key: VC_BRAIN_STORAGE_MAX_BYTES
-        value: "0"
+        value: "750000000"
+      - key: VC_BRAIN_STRIPE_ENABLED
+        value: "false"
+      - key: VC_BRAIN_ENABLE_SEMANTIC_SEARCH
+        value: "false"
       - key: VC_BRAIN_DB_POOL_MIN_SIZE
         value: "1"
       - key: VC_BRAIN_DB_POOL_MAX_SIZE
@@ -43,9 +47,15 @@ services:
         sync: false
       - key: VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M
         sync: false
+      - key: VC_BRAIN_OPENAI_EMBEDDING_USD_PER_1M
+        sync: false
       - key: VC_BRAIN_TAVILY_USD_PER_SEARCH
         sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: TAVILY_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: VC_BRAIN_EMAIL_FROM
         sync: false

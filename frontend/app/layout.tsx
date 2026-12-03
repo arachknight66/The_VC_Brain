@@ -32,7 +32,24 @@ const instrumentSerif = Instrument_Serif({
   display: "swap",
 });
 
+function resolveMetadataBase(): URL {
+  const explicit = process.env.VC_BRAIN_WEB_BASE_URL?.trim();
+  if (explicit && /^https?:\/\//i.test(explicit)) {
+    return new URL(explicit);
+  }
+  const vercelProd = process.env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (vercelProd) {
+    return new URL(vercelProd.startsWith("http") ? vercelProd : `https://${vercelProd}`);
+  }
+  const vercelPreview = process.env.VERCEL_URL?.trim();
+  if (vercelPreview) {
+    return new URL(vercelPreview.startsWith("http") ? vercelPreview : `https://${vercelPreview}`);
+  }
+  return new URL("http://localhost:3000");
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: "The VC Brain — Venture Diligence & Investment Ledger",
   description:
     "Evidence-grounded sourcing, pitch-deck diligence, investment memos, IC decisions, and portfolio monitoring in one private workspace.",
