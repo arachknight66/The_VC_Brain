@@ -289,7 +289,7 @@ def process_evaluation(lease: JobLease, jobs: PostgresJobRepository | None = Non
             )
             return
 
-        from run_demo import run_pipeline
+        from agents.pipeline import run_pipeline
         from utils import openai_client, tavily_client
 
         if not openai_client.is_live():

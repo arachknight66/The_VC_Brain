@@ -11,18 +11,18 @@ async function proxy(request: Request, context: RouteContext) {
   const { path } = await context.params;
   const incoming = new URL(request.url);
   const versioned = path[0] === "api" && path[1] === "v1";
-  const acceptingInvitation = versioned && path.join("/") === "api/v1/invitations/accept";
-  if (versioned && !["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+  if (!versioned) {
+    return Response.json(
+      { error: "Only versioned /api/v1 organization endpoints are supported." },
+      { status: 410 },
+    );
+  }
+  const acceptingInvitation = path.join("/") === "api/v1/invitations/accept";
+  if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
     const origin = request.headers.get("origin");
     if (!origin || origin !== incoming.origin) {
       return Response.json({ error: "Cross-origin API mutations are not allowed" }, { status: 403 });
     }
-  }
-  if (!versioned && process.env.NODE_ENV === "production") {
-    return Response.json(
-      { error: "Legacy endpoints are disabled in production. Use the versioned organization API." },
-      { status: 410 },
-    );
   }
 
   let organizationId: string | undefined;
@@ -72,7 +72,7 @@ async function proxy(request: Request, context: RouteContext) {
   if (accept) headers.set("accept", accept);
   const idempotencyKey = request.headers.get("idempotency-key");
   if (idempotencyKey) headers.set("idempotency-key", idempotencyKey);
-  if (versioned && organizationId) {
+  if (organizationId) {
     const secret = process.env.VC_BRAIN_INTERNAL_JWT_SECRET?.trim();
     if (!secret || new TextEncoder().encode(secret).byteLength < 32) {
       return Response.json({ error: "Identity assertion signing is not configured" }, { status: 503 });
@@ -92,9 +92,6 @@ async function proxy(request: Request, context: RouteContext) {
       .setJti(crypto.randomUUID())
       .sign(new TextEncoder().encode(secret));
     headers.set("authorization", `Bearer ${assertion}`);
-  } else {
-    headers.set("x-vc-brain-user-email", user.email);
-    if (process.env.VC_BRAIN_SERVICE_TOKEN) headers.set("x-vc-brain-service-token", process.env.VC_BRAIN_SERVICE_TOKEN);
   }
 
   try {

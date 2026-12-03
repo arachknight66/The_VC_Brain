@@ -218,31 +218,3 @@ def test_run_end_to_end_against_synthetic_profiles(monkeypatch):
     assert len(results) == 1
     assert results[0]["founder"]["company_name"] == "Nimbus Health AI"
     assert results[0]["founder"]["name"] == "Jordan Castellane"
-
-
-def test_api_search_endpoint(monkeypatch):
-    monkeypatch.setenv("NODE_ENV", "development")
-    monkeypatch.setenv("VC_BRAIN_LEGACY_API_ENABLED", "true")
-    monkeypatch.setenv("VC_BRAIN_SERVICE_TOKEN", "test-service-secret")
-    client = TestClient(app, headers={"x-vc-brain-service-token": "test-service-secret"})
-
-    # Empty query must fail with 422
-    resp_empty = client.post("/founders/search", json={"query": ""})
-    assert resp_empty.status_code == 422
-
-    resp_whitespace = client.post("/founders/search", json={"query": "   "})
-    assert resp_whitespace.status_code == 422
-
-    # Valid query returns 200 and schema
-    resp = client.post("/founders/search", json={"query": "developer tools", "limit": 5})
-    assert resp.status_code == 200
-    data = resp.json()
-
-    assert "query" in data
-    assert data["query"] == "developer tools"
-    assert "parsed_filters" in data
-    assert "results" in data
-    assert "count" in data
-    assert isinstance(data["results"], list)
-    assert data["count"] == len(data["results"])
-    assert data["count"] <= 5

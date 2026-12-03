@@ -51,8 +51,10 @@ jobs:
           python-version: '3.11'
           cache: 'pip'
 
-      - name: Install Python Dependencies
+      - name: Install OCR runtime and Python Dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
@@ -110,11 +112,6 @@ jobs:
           VC_BRAIN_MIGRATION_DATABASE_URL: postgresql://postgres:ci-admin@127.0.0.1:5432/vcbrain
           VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:ci-runtime@127.0.0.1:5432/vcbrain
         run: python scripts/smoke_postgres_isolation.py
-
-      - name: Verify explicit tenant-scoped legacy import and encrypted snapshot
-        env:
-          VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:ci-runtime@127.0.0.1:5432/vcbrain
-        run: python scripts/smoke_legacy_import.py
 
   nextjs-frontend-build:
     runs-on: ubuntu-latest
@@ -191,14 +188,3 @@ jobs:
             vcbrain-api-${{ github.ref_name }}-sbom.cdx.json
           if-no-files-found: error
           retention-days: 90
-
-  cpp-experimental-mockup-check:
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Verify Quarantined Experimental Mockup Structure
-        run: |
-          test -f experimental-scale-mockup/README.md
-          test -f experimental-scale-mockup/deploy/Dockerfile

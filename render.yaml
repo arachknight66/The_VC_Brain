@@ -11,8 +11,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: VC_BRAIN_LEGACY_API_ENABLED
-        value: "false"
       - key: VC_BRAIN_RUN_BOUNDED_WORKER
         value: "true"
       - key: VC_BRAIN_STORAGE_BUCKET
@@ -22,12 +20,10 @@ services:
       - key: VC_BRAIN_DB_POOL_MIN_SIZE
         value: "1"
       - key: VC_BRAIN_DB_POOL_MAX_SIZE
-        value: "8"
+        value: "6"
       - key: VC_BRAIN_DATABASE_URL
         sync: false
       - key: VC_BRAIN_INTERNAL_JWT_SECRET
-        sync: false
-      - key: VC_BRAIN_SERVICE_TOKEN
         sync: false
       - key: VC_BRAIN_ALLOWED_ORIGINS
         sync: false

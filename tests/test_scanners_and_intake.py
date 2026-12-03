@@ -1,9 +1,6 @@
 from __future__ import annotations
 
-from memory.signal_store import SignalStore
 from memory.signals import Signal
-from memory.models import FounderRecord, TrustClaim
-from memory.store import FounderStore
 from scanners import accelerators, arxiv, github, web
 from scanners.orchestrator import SUPPORTED_SOURCES, run_scanners
 
@@ -75,25 +72,7 @@ def test_web_scanner_surfaces_provider_outage_instead_of_treating_it_as_empty(mo
         raise AssertionError("provider outage was reported as an empty search")
 
 
-def test_orchestrator_persists_and_deduplicates(monkeypatch, tmp_path):
-    signal = Signal(
-        source="github",
-        external_id="repo-1",
-        title="Repository",
-        source_url="https://github.com/example/repo",
-        summary="A public signal",
-        query="infra",
-        score=84,
-    )
-    monkeypatch.setattr(github, "scan", lambda *args, **kwargs: [signal])
-    store = SignalStore(str(tmp_path / "signals.db"))
-    run_scanners("infra", ["github"], store=store)
-    run_scanners("infra", ["github"], store=store)
-    assert store.count_by_source() == {"github": 1}
-    assert store.list()[0].external_id == "repo-1"
-
-
-def test_orchestrator_preview_does_not_persist(monkeypatch, tmp_path):
+def test_orchestrator_returns_normalized_signals(monkeypatch):
     signal = Signal(
         source="github",
         external_id="preview-1",
@@ -104,47 +83,16 @@ def test_orchestrator_preview_does_not_persist(monkeypatch, tmp_path):
         score=72,
     )
     monkeypatch.setattr(github, "scan", lambda *args, **kwargs: [signal])
-    store = SignalStore(str(tmp_path / "signals.db"))
-    result = run_scanners("infra", ["github"], store=store, persist=False)
+    result = run_scanners("infra", ["github"])
     assert len(result.signals) == 1
-    assert store.count_by_source() == {}
+    assert result.signals[0].external_id == "preview-1"
+    assert result.errors == {}
 
 
 def test_pitch_text_validation():
     from agents.sourcing_agent import extract_pitch_text
 
     assert extract_pitch_text("pitch.txt", "text/plain", b"Clear company pitch") == "Clear company pitch"
-
-
-def test_dashboard_summary_uses_persisted_workflow_metrics(tmp_path, monkeypatch):
-    import api.routes as routes
-
-    founder_store = FounderStore(str(tmp_path / "dashboard.db"))
-    signal_store = SignalStore(founder_store.db_path)
-    record = FounderRecord(name="A Founder", company_name="A Company", source_channel="inbound")
-    record.founder_score.value = 82
-    record.founder_score.confidence = 0.8
-    record.memo = {"company_snapshot": "Snapshot"}
-    record.build_evidence.tier = "human_verified"
-    record.trust_claims = [
-        TrustClaim("Verified claim", confidence=0.9, evidence_category="known_verified"),
-        TrustClaim("Open claim", confidence=0.3, evidence_category="unverifiable"),
-    ]
-    record.timing.elapsed_seconds = 12.5
-    founder_store.upsert(record)
-    signal_store.upsert_many(
-        [Signal(source="github", external_id="one", title="Signal", source_url="https://github.com/a/b", summary="Summary", query="infra")]
-    )
-    monkeypatch.setattr(routes, "_store", founder_store)
-    monkeypatch.setattr(routes, "_signal_store", signal_store)
-
-    summary = routes.get_dashboard_summary()
-    assert summary["founder_records"] == 1
-    assert summary["raw_signals"] == 1
-    assert summary["memo_ready"] == 1
-    assert summary["high_confidence_scores"] == 1
-    assert summary["verified_claims"] == 1
-    assert summary["unverified_claims"] == 1
 
 
 class FakeArxivResponse:
@@ -224,7 +172,7 @@ def test_accelerator_scanner_matches_known_company():
     assert unmatched == []
 
 
-def test_orchestrator_supports_all_sources(monkeypatch, tmp_path):
+def test_orchestrator_supports_all_sources(monkeypatch):
     assert len(SUPPORTED_SOURCES) >= 7
     for src in ("github", "arxiv", "producthunt", "accelerator", "x", "substack", "devpost", "linkedin"):
         assert src in SUPPORTED_SOURCES
@@ -243,8 +191,6 @@ def test_orchestrator_supports_all_sources(monkeypatch, tmp_path):
     monkeypatch.setattr(accelerators, "scan", lambda *args, **kwargs: [mock_signal])
     monkeypatch.setattr(web, "scan", lambda *args, **kwargs: [mock_signal])
 
-    store = SignalStore(str(tmp_path / "signals_all.db"))
-    run = run_scanners("infra", list(SUPPORTED_SOURCES), store=store, persist=False)
+    run = run_scanners("infra", list(SUPPORTED_SOURCES))
     assert len(run.signals) == len(SUPPORTED_SOURCES)
     assert run.errors == {}
-

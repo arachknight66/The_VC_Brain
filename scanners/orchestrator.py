@@ -1,9 +1,8 @@
-"""Runs requested scanners and persists every raw result."""
+"""Runs requested public scanners and returns normalized raw signals."""
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from memory.signal_store import SignalStore
 from memory.signals import Signal
 from scanners import accelerators, arxiv, github, web
 
@@ -41,8 +40,6 @@ def run_scanners(
     sources: list[str] | None = None,
     *,
     max_results: int = 10,
-    store: SignalStore | None = None,
-    persist: bool = True,
 ) -> ScanRun:
     normalized_query = query.strip()
     if not normalized_query:
@@ -67,6 +64,4 @@ def run_scanners(
             signals.extend(found)
         except Exception as exc:  # one external source must not abort the scan run
             errors[source] = str(exc)
-    if persist:
-        (store or SignalStore()).upsert_many(signals)
     return ScanRun(normalized_query, requested, signals, errors)

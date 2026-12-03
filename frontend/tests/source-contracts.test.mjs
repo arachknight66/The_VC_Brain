@@ -28,26 +28,9 @@ test("declares the Google OAuth sign-in boundary for anonymous users", async () 
   assert.match(page, /dynamic = "force-dynamic"/);
 });
 
-test("ships reviewed signal and pitch-upload API integrations", async () => {
-  const page = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
-  assert.match(page, /\/scanners\/run/);
-  assert.match(page, /persist: false/);
-  assert.match(page, /\/signals\/review/);
-  assert.match(page, /\/founders\/inbound\/upload/);
-  assert.match(page, /\/dashboard\/summary/);
-  assert.match(page, /Evidence ledger/);
-  assert.match(page, /Compare/);
-  assert.match(page, /Approve memo/);
-  assert.match(page, /const API_BASE = "\/api\/vc"/);
-});
-
 test("uses tenant-scoped signal review and explicit diligence intake", async () => {
-  const page = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
   const api = await readFile(new URL("../../api/v1.py", import.meta.url), "utf8");
   const migration = await readFile(new URL("../../migrations/postgres/0016_signal_review_attribution.sql", import.meta.url), "utf8");
-  assert.match(page, /api\/v1\/signals\/review/);
-  assert.match(page, /api\/v1\/signals\?limit=50/);
-  assert.match(page, /Enter diligence details/);
   assert.match(api, /def list_sourcing_signals/);
   assert.match(api, /def review_sourcing_signals/);
   assert.match(api, /reviewed_by/);
@@ -58,58 +41,6 @@ test("uses tenant-scoped signal review and explicit diligence intake", async () 
   assert.match(migration, /reviewed_at timestamptz/);
 });
 
-test("serves deep-linkable workflow routes", async () => {
-  const workspace = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
-  const catchAll = await readFile(new URL("../app/[...route]/page.tsx", import.meta.url), "utf8");
-  for (const path of ["/inbox", "/pipeline", "/companies/example", "/diligence/example", "/compare?ids=a,b", "/memos/example", "/ic", "/portfolio", "/research", "/lab", "/intake"]) {
-    const segment = path.split(/[/?]/).filter(Boolean)[0];
-    assert.match(workspace, new RegExp(segment === "companies" ? "companies" : segment), `${path} should resolve`);
-  }
-  assert.match(catchAll, /dynamic = "force-dynamic"/);
-  assert.match(catchAll, /export default Page/);
-});
-
-test("gates decision-ready language on evidence completeness", async () => {
-  const page = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
-  assert.match(page, /function getDecision/);
-  assert.match(page, /source_evidence/);
-  assert.match(page, /trust_claims/);
-  assert.match(page, /Claim extraction incomplete/);
-  assert.match(page, /Evidence incomplete/);
-  assert.match(page, /AI-generated content remains a working draft/);
-  assert.doesNotMatch(page, /Ask anything/);
-});
-
-test("includes priority-two feedback and accessibility states", async () => {
-  const page = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
-  const styles = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(page, /function ToastRegion/);
-  assert.match(page, /function LoadingWorkspace/);
-  assert.match(page, /function ErrorBanner/);
-  assert.match(page, /aria-live="polite"/);
-  assert.match(page, /Select all visible companies/);
-  assert.match(page, /ArrowDown/);
-  assert.match(page, /navigator\.onLine/);
-  assert.doesNotMatch(page, /vc-save-pipeline-view/);
-  assert.match(styles, /prefers-reduced-motion/);
-  assert.match(styles, /@media print/);
-  assert.match(styles, /\.toast-region/);
-});
-
-test("includes priority-three decision intelligence", async () => {
-  const page = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
-  assert.match(page, /function DecisionLab/);
-  assert.match(page, /getScenarioScore/);
-  assert.match(page, /Stress-test conviction/);
-  assert.match(page, /recordICDecision/);
-  assert.match(page, /organization-shared decision record/);
-  assert.match(page, /getPortfolioAlerts/);
-  assert.match(page, /Material change queue/);
-  assert.match(page, /Decision memory/);
-  assert.match(page, /normalizeWorkspace/);
-  assert.doesNotMatch(page, /chatbot/i);
-});
-
 test("enforces authenticated multi-user workspace persistence", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const appAuth = await readFile(new URL("../app/app-auth.ts", import.meta.url), "utf8");
@@ -118,7 +49,6 @@ test("enforces authenticated multi-user workspace persistence", async () => {
   const authCallback = await readFile(new URL("../app/api/auth/google/callback/route.ts", import.meta.url), "utf8");
   const proxyRoute = await readFile(new URL("../app/api/vc/[...path]/route.ts", import.meta.url), "utf8");
   const postgresSchema = await readFile(new URL("../../migrations/postgres/0001_product_core.sql", import.meta.url), "utf8");
-  const workspaceRoute = await readFile(new URL("../app/api/workspace/route.ts", import.meta.url), "utf8");
   const frontendReadme = await readFile(new URL("../README.md", import.meta.url), "utf8");
   const packageJson = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
   const vercel = JSON.parse(await readFile(new URL("../../vercel.json", import.meta.url), "utf8"));
@@ -139,42 +69,18 @@ test("enforces authenticated multi-user workspace persistence", async () => {
   assert.match(authCallback, /verifyGoogleIdToken/);
   assert.match(page, /Continue with Google/);
   assert.match(page, /prefetch=\{false\}/);
-  assert.match(await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8"), /Switch Google account/);
-  assert.match(await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8"), /prefetch=\{false\}/);
   assert.match(page, /return <ProductWorkspace currentUser=\{user\} \/>/);
   assert.doesNotMatch(page, /VCWorkspace|VC_BRAIN_PRODUCT_PREVIEW|NODE_ENV === "production"/);
-  assert.match(workspaceRoute, /Legacy workspace endpoint has been retired/);
-  assert.doesNotMatch(workspaceRoute, /drizzle-orm|getDb|resolveOrganizationAccess|workspaceStates/);
-  assert.match(proxyRoute, /x-vc-brain-service-token/);
   assert.match(proxyRoute, /VC_BRAIN_BACKEND_URL/);
-  assert.equal(vercel.services.frontend.framework, "nextjs");
-  assert.equal(vercel.services.backend.framework, "fastapi");
-  assert.equal(vercel.services.frontend.bindings[0].env, "VC_BRAIN_BACKEND_URL");
-  assert.equal(vercel.rewrites[0].destination.service, "frontend");
+  assert.equal(vercel.framework, "nextjs");
+  assert.equal(vercel.outputDirectory, "frontend/.next");
   assert.doesNotMatch(frontendReadme, /DATABASE_URL/);
   assert.equal(packageJson.dependencies["drizzle-orm"], undefined);
   assert.equal(packageJson.dependencies.postgres, undefined);
   assert.equal(packageJson.devDependencies["drizzle-kit"], undefined);
-  assert.doesNotMatch(workspaceRoute, /ensureWorkspaceSchema|CREATE TABLE/i);
   assert.match(postgresSchema, /ENABLE ROW LEVEL SECURITY/);
   assert.match(postgresSchema, /FORCE ROW LEVEL SECURITY/);
   assert.match(postgresSchema, /CREATE TABLE IF NOT EXISTS vc_invitations/);
-});
-
-test("ships the multi-reasoning investor chat box", async () => {
-  const page = await readFile(new URL("../app/vc-workspace.tsx", import.meta.url), "utf8");
-  assert.match(page, /function InvestorChat/);
-  assert.match(page, /\/investor-briefing/);
-  assert.match(page, /\/founders\/\$\{founder\.founder_id\}\/chat/);
-  assert.match(page, /chat-fab/);
-  assert.match(page, /Reading the evidence|Weighing the upside|Weighing the risks/);
-  assert.match(page, /not an investment recommendation/i);
-  assert.match(page, /<InvestorChat/);
-
-  const css = await readFile(new URL("../app/globals.css", import.meta.url), "utf8");
-  assert.match(css, /\.chat-fab/);
-  assert.match(css, /\.chat-panel/);
-  assert.match(css, /\.typing-dots/);
 });
 
 test("routes every signed-in user through tenant-scoped product APIs", async () => {
@@ -184,7 +90,6 @@ test("routes every signed-in user through tenant-scoped product APIs", async () 
   const proxy = await readFile(new URL("../app/api/vc/[...path]/route.ts", import.meta.url), "utf8");
   const invitation = await readFile(new URL("../app/accept-invitation/accept-invitation.tsx", import.meta.url), "utf8");
   assert.match(page, /return <ProductWorkspace currentUser=\{user\} \/>/);
-  assert.doesNotMatch(page, /VCWorkspace|VC_BRAIN_PRODUCT_PREVIEW/);
   assert.doesNotMatch(page, /VCWorkspace|VC_BRAIN_PRODUCT_PREVIEW/);
   assert.match(product, /api\/v1\/companies\/search/);
   assert.match(product, /api\/v1\/companies\/\$\{encodeURIComponent\(companyId\)\}/);
@@ -201,16 +106,13 @@ test("routes every signed-in user through tenant-scoped product APIs", async () 
   assert.match(invitation, /api\/v1\/invitations\/accept/);
 });
 
-test("retires direct database workspace routes in every environment", async () => {
+test("removes all legacy routes and non-versioned API forwarding", async () => {
   const proxy = await readFile(new URL("../app/api/vc/[...path]/route.ts", import.meta.url), "utf8");
-  const workspace = await readFile(new URL("../app/api/workspace/route.ts", import.meta.url), "utf8");
   const api = await readFile(new URL("../../api/main.py", import.meta.url), "utf8");
-  assert.match(proxy, /!versioned && process\.env\.NODE_ENV === "production"/);
-  assert.match(workspace, /Legacy workspace endpoint has been retired/);
-  assert.doesNotMatch(workspace, /drizzle-orm|getDb|resolveOrganizationAccess|workspaceStates/);
-  assert.match(api, /VC_BRAIN_LEGACY_API_ENABLED", "false"/);
-  assert.match(api, /if legacy_api_route and not expected/);
-  assert.match(api, /if legacy_api_route and not secrets\.compare_digest/);
+  assert.match(proxy, /Only versioned \/api\/v1 organization endpoints are supported/);
+  assert.doesNotMatch(proxy, /x-vc-brain-service-token/);
+  assert.doesNotMatch(api, /from api\.routes import/);
+  assert.doesNotMatch(api, /VC_BRAIN_LEGACY_API_ENABLED/);
   assert.doesNotMatch(proxy, /VC_BRAIN_LEGACY_DEMO_MODE/);
   assert.doesNotMatch(api, /VC_BRAIN_LEGACY_DEMO_MODE/);
 });

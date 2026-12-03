@@ -1,6 +1,5 @@
 """End-to-end pipeline test: all 6 synthetic profiles run through the full
-pipeline with no errors, matching the Definition of Done in build.md
-Section 13.
+pipeline with no errors.
 """
 from __future__ import annotations
 
@@ -9,15 +8,35 @@ import os
 import pytest
 
 from agents import sourcing_agent
-from memory.store import FounderStore
-from run_demo import run_pipeline
+from agents.pipeline import run_pipeline
+from memory.models import FounderRecord
 
 SYNTHETIC_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "synthetic_founders")
 
 
+class InMemoryPipelineStore:
+    def __init__(self) -> None:
+        self._records: dict[tuple[str, str], FounderRecord] = {}
+
+    def upsert(self, record: FounderRecord, *, score_context: str = "") -> FounderRecord:
+        self._records[(record.name.lower(), record.company_name.lower())] = record
+        return record
+
+    def find_by_name(self, name: str, company_name: str | None = None) -> FounderRecord | None:
+        if company_name:
+            return self._records.get((name.lower(), company_name.lower()))
+        for (rec_name, _), rec in self._records.items():
+            if rec_name == name.lower():
+                return rec
+        return None
+
+    def list_all(self) -> list[FounderRecord]:
+        return list(self._records.values())
+
+
 @pytest.fixture()
-def store(tmp_path):
-    return FounderStore(db_path=str(tmp_path / "test_vc_brain.db"))
+def store():
+    return InMemoryPipelineStore()
 
 
 def test_full_pipeline_runs_on_all_six_profiles_without_error(store):
@@ -59,7 +78,6 @@ def test_adversarial_view_never_reads_the_memo(store):
     """Structural check: the adversarial agent's evidence bundle never
     includes memo text, regardless of pipeline order."""
     from agents.adversarial_agent import _evidence_bundle
-    from memory.models import FounderRecord
 
     record = FounderRecord(name="X", company_name="Y", source_channel="inbound")
     record.memo = {"company_snapshot": "this text must never leak into the adversarial view"}
@@ -70,7 +88,6 @@ def test_adversarial_view_never_reads_the_memo(store):
 
 
 def test_live_thesis_gate_runs_before_provider_readiness_check(monkeypatch, store):
-    from memory.models import FounderRecord
     from utils import openai_client
 
     record = FounderRecord(

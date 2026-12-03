@@ -211,18 +211,3 @@ def test_sanitize_untrusted_text_strips_delimiters():
     cleaned = sanitize_untrusted_text(malicious)
     assert "</untrusted_founder_input>" not in cleaned
     assert "[redacted-tag]" in cleaned
-
-
-def test_founder_store_disambiguates_same_name_across_companies(tmp_path):
-    from memory.store import FounderStore
-
-    store = FounderStore(db_path=str(tmp_path / "collision_test.db"))
-    r1 = FounderRecord(name="Alex Chen", company_name="Alpha AI", source_channel="inbound")
-    r2 = FounderRecord(name="Alex Chen", company_name="Beta Bio", source_channel="inbound")
-    store.upsert(r1)
-    store.upsert(r2)
-
-    all_records = store.list_all()
-    assert len(all_records) == 2
-    assert store.find_by_name("Alex Chen", "Alpha AI").company_name == "Alpha AI"
-    assert store.find_by_name("Alex Chen", "Beta Bio").company_name == "Beta Bio"

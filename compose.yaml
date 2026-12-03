@@ -52,8 +52,6 @@ services:
     environment:
       VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:${VC_BRAIN_RUNTIME_DB_PASSWORD:-vcbrain-local-runtime}@postgres:5432/vcbrain
       VC_BRAIN_INTERNAL_JWT_SECRET: ${VC_BRAIN_INTERNAL_JWT_SECRET:-vcbrain-local-development-secret-change-before-any-deployment}
-      VC_BRAIN_LEGACY_API_ENABLED: "true"
-      VC_BRAIN_SERVICE_TOKEN: ${VC_BRAIN_SERVICE_TOKEN:-vcbrain-local-service-token-change-before-any-deployment}
       VC_BRAIN_ALLOWED_ORIGINS: http://localhost:3000
       VC_BRAIN_WEB_BASE_URL: http://localhost:3000
       VC_BRAIN_WEBHOOK_ENCRYPTION_KEY: ${VC_BRAIN_WEBHOOK_ENCRYPTION_KEY:-}

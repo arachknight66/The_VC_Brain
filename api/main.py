@@ -5,7 +5,6 @@ import json
 import logging
 import os
 import re
-import secrets
 import threading
 import time
 import uuid
@@ -25,7 +24,6 @@ from api.database import (
 )
 from api.identity import IdentityAssertionError, verify_identity_assertion
 from api.memo_revisions import router as memo_revisions_router
-from api.routes import router
 from api.v1 import router as v1_router
 
 app = FastAPI(
@@ -53,27 +51,6 @@ app.add_middleware(
 
 _REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 _http_logger = logging.getLogger("vc_brain.http")
-
-
-@app.middleware("http")
-async def require_service_token(request: Request, call_next):
-    """Keep legacy shared-workspace routes opt-in and behind a server-to-server token."""
-    expected = os.getenv("VC_BRAIN_SERVICE_TOKEN", "").strip()
-    legacy_api_route = request.url.path.startswith(("/founders", "/scanners", "/signals", "/dashboard"))
-    if legacy_api_route and os.getenv("NODE_ENV", "").lower() == "production":
-        return JSONResponse(
-            status_code=410,
-            content={"detail": "Legacy API routes are disabled in production; use the tenant-scoped versioned API"},
-        )
-    if legacy_api_route and os.getenv("VC_BRAIN_LEGACY_API_ENABLED", "false").strip().lower() != "true":
-        return JSONResponse(status_code=410, content={"detail": "Legacy API routes are disabled"})
-    if legacy_api_route and not expected:
-        return JSONResponse(status_code=503, content={"detail": "Legacy API service authentication is not configured"})
-    if legacy_api_route and not secrets.compare_digest(
-        request.headers.get("x-vc-brain-service-token", ""), expected
-    ):
-        return JSONResponse(status_code=401, content={"detail": "Invalid service credentials"})
-    return await call_next(request)
 
 
 @app.middleware("http")
@@ -164,7 +141,6 @@ async def correlate_http_request(request: Request, call_next):
     return response
 
 
-app.include_router(router)
 app.include_router(v1_router)
 app.include_router(memo_revisions_router)
 

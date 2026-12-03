@@ -122,10 +122,10 @@ def process_sourcing_preview(lease: JobLease, jobs: PostgresJobRepository | None
             progress["errors"].pop(source, None)
             jobs.checkpoint(lease, "sources", "running", progress)
             if usage is None:
-                scan = run_scanners(query, [source], max_results=max_results, persist=False)
+                scan = run_scanners(query, [source], max_results=max_results)
             else:
                 with track_evaluation_usage(usage):
-                    scan = run_scanners(query, [source], max_results=max_results, persist=False)
+                    scan = run_scanners(query, [source], max_results=max_results)
             result = scan.to_dict()
             progress["signals"].extend(result.get("signals", []))
             progress["errors"].update(result.get("errors", {}))

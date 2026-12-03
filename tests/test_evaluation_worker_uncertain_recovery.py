@@ -3,8 +3,8 @@ from __future__ import annotations
 from decimal import Decimal
 
 import pytest
+import agents.pipeline as pipeline
 import api.worker as worker
-import run_demo
 from memory.models import FounderRecord
 from utils.provider_usage import current_usage
 from utils import openai_client, tavily_client
@@ -65,7 +65,7 @@ def _prepare_evaluation_worker(monkeypatch, run_pipeline):
     monkeypatch.setattr(openai_client, "is_live", lambda: True)
     monkeypatch.setattr(tavily_client, "is_live", lambda: False)
     monkeypatch.setattr(worker, "persist_evaluation_result", lambda **kwargs: jobs.persisted.append(kwargs))
-    monkeypatch.setattr(run_demo, "run_pipeline", run_pipeline)
+    monkeypatch.setattr(pipeline, "run_pipeline", run_pipeline)
     lease = jobs_module.JobLease(
         "job-1", "org-1", "evaluation", {"evaluation_id": "evaluation-1"},
         "worker-1", 1, 1, "user-1",

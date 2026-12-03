@@ -1,16 +1,2 @@
-fastapi>=0.110
-uvicorn[standard]>=0.27
-streamlit>=1.32
-openai>=1.14
-tavily-python>=0.3
-python-dotenv>=1.0
-pydantic>=2.6
-psycopg[binary,pool]>=3.2,<4
-rapidfuzz>=3.6
-pypdf>=4.0
-reportlab>=4.2
-python-multipart>=0.0.9
-requests>=2.31
-cryptography>=42
+-r requirements-api.txt
 pytest>=8.0
-pandas>=2.2
