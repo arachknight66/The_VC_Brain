@@ -15,6 +15,10 @@
 
 # next.js
 /.next/
+/.next-playwright/
+/.next-build/
+/test-results/
+/playwright-report/
 /.vinext/
 /out/
 

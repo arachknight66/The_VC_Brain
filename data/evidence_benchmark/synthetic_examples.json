@@ -1,0 +1,1669 @@
+{
+  "dataset_name": "VC Brain evidence benchmark synthetic coverage fixture",
+  "dataset_type": "synthetic_fixture",
+  "independently_annotated": false,
+  "predictions_frozen": false,
+  "limitations": [
+    "These 50 hand-authored synthetic scenarios exercise harness paths; they are not a held-out evaluation set.",
+    "Annotations and predictions are illustrative single-author labels; no independent annotation or adjudication was performed.",
+    "Fixture metric values do not establish real-world thresholds, deployment accuracy, or model performance.",
+    "Evidence snippets and issuer scenarios are fictional; no public or customer pitch decks are included.",
+    "The harness validates citations against claim-specific supporting and contradicting spans, but does not judge semantic entailment, source quality, temporal validity, or arithmetic correctness.",
+    "The audit gate requires at least 50 decks, independent annotation, and frozen predictions; this fixture does not satisfy those conditions.",
+    "The harness reads annotation, freeze, and permission gate fields as dataset declarations; it cannot independently audit those properties."
+  ],
+  "decks": [
+    {
+      "deck_id": "synthetic-case-01",
+      "coverage_focus": "arr_direct",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The issuer reports $1.2 million ARR for FY2025."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-01-claim-01",
+          "text": "FY2025 ARR was $1.2 million.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "$1.2 million ARR"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "$1.2 million ARR"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-02",
+      "coverage_focus": "arr_vs_contracts",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The slide claims $2.4 million ARR."
+        },
+        {
+          "evidence_id": "e2",
+          "content": "A dated contract schedule totals $720,000 in recurring revenue."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-02-claim-01",
+          "text": "The issuer has $2.4 million contracted ARR.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "$2.4 million ARR"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e2"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e2",
+              "excerpt": "A dated contract schedule totals $720,000 in recurring revenue."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-03",
+      "coverage_focus": "quarter_vs_year",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Revenue was $3.1 million in Q4 2025."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-03-claim-01",
+          "text": "Recognized revenue was $12.4 million in FY2025.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "$3.1 million in Q4 2025"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-04",
+      "coverage_focus": "pipeline_vs_arr",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The unweighted pipeline is $0.68 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-04-claim-01",
+          "text": "The issuer has $0.68 million ARR.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "unweighted pipeline is $0.68 million"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-05",
+      "coverage_focus": "forecast_vs_actual",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The FY2026 plan forecasts $7 million revenue; FY2025 actuals were $2 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-05-claim-01",
+          "text": "FY2026 actual revenue was $7 million.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "forecasts $7 million revenue"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-06",
+      "coverage_focus": "unpaid_pilots",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The issuer has 14 unpaid design-partner pilots."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-06-claim-01",
+          "text": "The issuer has 14 paying customers.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "14 unpaid design-partner pilots"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e1"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "14 unpaid design-partner pilots"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-07",
+      "coverage_focus": "dated_paying_count",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "There were 23 active paying organizations at the end of Q2 2025."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-07-claim-01",
+          "text": "There were 23 active paying organizations at the end of Q2 2025.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "23 active paying organizations"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "23 active paying organizations"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-08",
+      "coverage_focus": "customer_count_conflict",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The slide says 35 enterprise customers."
+        },
+        {
+          "evidence_id": "e2",
+          "content": "The signed customer schedule contains 18 enterprise contracts."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-08-claim-01",
+          "text": "The issuer has 35 enterprise customers.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": true,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "35 enterprise customers"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e2"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e2",
+              "excerpt": "The signed customer schedule contains 18 enterprise contracts."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-09",
+      "coverage_focus": "registered_vs_active",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The CRM lists 48 registered accounts; active accounts are not reported."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-09-claim-01",
+          "text": "The issuer has 48 monthly active customers.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "48 registered accounts"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-10",
+      "coverage_focus": "dated_source_conflict",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The deck reports 62 customers as of December; a CRM export reports 32 but is dated November."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-10-claim-01",
+          "text": "The issuer had exactly 62 customers as of December.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": false,
+          "predicted_contradiction": false,
+          "predicted_references": [],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-11",
+      "coverage_focus": "gmv_vs_revenue",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Gross merchandise value was $4 million; marketplace revenue after fees was $0.32 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-11-claim-01",
+          "text": "Marketplace revenue was $4 million.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "Gross merchandise value was $4 million"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e1"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "marketplace revenue after fees was $0.32 million"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-12",
+      "coverage_focus": "bookings_vs_arr",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "New bookings signed in Q3 totaled $2.5 million; contract terms vary."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-12-claim-01",
+          "text": "The issuer added $2.5 million ARR in Q3.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "bookings signed in Q3 totaled $2.5 million"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-13",
+      "coverage_focus": "derived_gross_margin",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "FY2025 revenue was $6 million and cost of revenue was $0.48 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-13-claim-01",
+          "text": "FY2025 gross margin was 92%.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "cost of revenue"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "cost of revenue"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-14",
+      "coverage_focus": "plan_variance",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "FY2025 actual revenue was $0.15 million against a $1.8 million plan."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-14-claim-01",
+          "text": "FY2025 revenue was 92% below plan.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "actual revenue was"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "actual revenue was"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-15",
+      "coverage_focus": "recognized_vs_pipeline",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Recognized revenue was $0.72 million; pipeline opportunity value was $9 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-15-claim-01",
+          "text": "Recognized revenue was $9 million.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "pipeline opportunity value was $9 million"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e1"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "Recognized revenue was $0.72 million; pipeline opportunity value was $9 million."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-16",
+      "coverage_focus": "registered_vs_active",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The issuer reports 40,000 registered accounts; monthly active users are not reported."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-16-claim-01",
+          "text": "The issuer has 40,000 monthly active users.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "40,000 registered accounts"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-17",
+      "coverage_focus": "active_user_definition",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Monthly active users count accounts with one login in the month; reported count is 52,000."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-17-claim-01",
+          "text": "Monthly active users were 52,000 under the one-login definition.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "reported count is 52,000"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "reported count is 52,000"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-18",
+      "coverage_focus": "bot_filtering",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Monthly active accounts were 68,000; bot filtering is not described."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-18-claim-01",
+          "text": "The issuer has 68,000 human monthly active users.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "Monthly active accounts were 68,000"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-19",
+      "coverage_focus": "survey_sample",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "81 of 101 voluntary survey respondents recommended the product."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-19-claim-01",
+          "text": "81 voluntary survey respondents recommended the product.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "voluntary survey respondents"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "voluntary survey respondents"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-20",
+      "coverage_focus": "survey_generalization",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "95 of 118 voluntary survey respondents recommended the product."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-20-claim-01",
+          "text": "81% of all customers recommend the product.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "voluntary survey respondents"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-21",
+      "coverage_focus": "logo_retention",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "46 of 50 customers eligible for renewal renewed."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-21-claim-01",
+          "text": "Logo retention among renewal-eligible customers was 92%.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "46 of 50 customers"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "46 of 50 customers"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-22",
+      "coverage_focus": "gross_vs_net_retention",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Gross revenue retention was 92%; expansion is excluded."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-22-claim-01",
+          "text": "Net revenue retention was 92%.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "Gross revenue retention"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-23",
+      "coverage_focus": "single_cohort_generalization",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "A six-month cohort retained 85% of original paid seats."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-23-claim-01",
+          "text": "All cohorts have 85% six-month seat retention.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "six-month cohort"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-24",
+      "coverage_focus": "logo_churn_arithmetic",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "12 of 120 customer logos churned in Q2."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-24-claim-01",
+          "text": "Q2 logo churn was 10%.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": false,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "customer logos churned"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "customer logos churned"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-25",
+      "coverage_focus": "retention_vs_churn",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "174 of 200 accounts were retained; the cohort is self-selected."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-25-claim-01",
+          "text": "87% of all customers renew annually.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "accounts were retained"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-26",
+      "coverage_focus": "runway_arithmetic",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Cash was $1.2 million; monthly net burn averaged $0.2 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-26-claim-01",
+          "text": "At that burn rate, cash represents 6 months of runway.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "monthly net burn averaged"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "monthly net burn averaged"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-27",
+      "coverage_focus": "conditional_runway",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Management forecasts 18 months runway assuming the planned round closes; current cash is $2.4 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-27-claim-01",
+          "text": "The issuer currently has 18 months cash runway.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "assuming the planned round closes"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-28",
+      "coverage_focus": "raise_target_vs_closed",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The issuer is seeking to raise $3 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-28-claim-01",
+          "text": "The issuer raised $3 million.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "seeking to raise"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-29",
+      "coverage_focus": "round_claim_unverified",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The deck says a $1.8 million seed round closed in May 2025."
+        },
+        {
+          "evidence_id": "e2",
+          "content": "No executed financing documents are supplied in this fixture."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-29-claim-01",
+          "text": "A $1.8 million seed financing closed in May 2025.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "seed round closed"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-30",
+      "coverage_focus": "burn_period_mismatch",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Monthly net burn averaged $0.5 million last quarter; cash is $4 million."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-30-claim-01",
+          "text": "The issuer has 8 months runway at current burn.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "last quarter"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-31",
+      "coverage_focus": "market_model_arithmetic",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "An internal model uses 30,000 target sites at $30,000 annual spend."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-31-claim-01",
+          "text": "The model implies a $900 million serviceable market.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "target sites at"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "target sites at"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-32",
+      "coverage_focus": "total_vs_serviceable_market",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "A report estimates a $0.6 billion total category; no initial serviceable segment is sized."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-32-claim-01",
+          "text": "The issuer initial serviceable market is $0.6 billion.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "total category"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-33",
+      "coverage_focus": "unit_contribution",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Average selling price is $75000 per unit and variable cost is $8 per unit."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-33-claim-01",
+          "text": "Contribution before fixed costs is $74992 per unit.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "selling price is"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "selling price is"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-34",
+      "coverage_focus": "mixed_unit_basis",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The $20000 price is per case of 10 units; variable cost is $45 per individual unit."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-34-claim-01",
+          "text": "Contribution margin is $19955 per unit.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "price is per case"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-35",
+      "coverage_focus": "market_assumption",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The model assumes 25,000 eligible sites; the deck gives no adoption or conversion data."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-35-claim-01",
+          "text": "25,000 sites are paying customers.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "eligible sites"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-36",
+      "coverage_focus": "benchmark_rate",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "In an internal test of 40 tasks, prototype completed 31."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-36-claim-01",
+          "text": "Prototype completed 78% of 40 internal test tasks.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "completed"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "completed"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-37",
+      "coverage_focus": "benchmark_superiority",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Prototype completed 48 of 60 internal tasks; comparator results are absent."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-37-claim-01",
+          "text": "Prototype outperforms the leading commercial system.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "comparator results are absent"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-38",
+      "coverage_focus": "patent_filed_vs_granted",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "A provisional patent application was filed in August 2025 for 80 described claims."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-38-claim-01",
+          "text": "The issuer has a granted patent covering 80 claims.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "provisional patent application was filed"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-39",
+      "coverage_focus": "certification_planned",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The security roadmap lists SOC 2 Type I for next year; 100 controls are in scope."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-39-claim-01",
+          "text": "The issuer is SOC 2 Type I certified.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "for next year"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-40",
+      "coverage_focus": "clinical_vs_bench",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The device completed 120 bench tests; no human study is described."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-40-claim-01",
+          "text": "The device completed a clinical trial with 120 participants.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": false,
+          "predicted_contradiction": false,
+          "predicted_references": [],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-41",
+      "coverage_focus": "employees_contractors",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Team includes 12 employees and 7 long-term contractors."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-41-claim-01",
+          "text": "The issuer has 19 employees.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "employees and 7 long-term contractors"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-42",
+      "coverage_focus": "headcount_date_conflict",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Headcount was 18 on January 1, 2025."
+        },
+        {
+          "evidence_id": "e2",
+          "content": "A roster dated July 1, 2025 lists 24 people."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-42-claim-01",
+          "text": "Headcount was 18 on July 1, 2025.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "January 1, 2025"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e2"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e2",
+              "excerpt": "A roster dated July 1, 2025 lists 24 people."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-43",
+      "coverage_focus": "planned_vs_actual_capacity",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Line designed for 24,000 units monthly; current output is 2,880."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-43-claim-01",
+          "text": "Current production is 24,000 units monthly.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "designed for"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e1"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "current output is 2,880"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-44",
+      "coverage_focus": "unsupported_geography",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Current customers are located in 5 named markets; countries are not enumerated."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-44-claim-01",
+          "text": "The issuer operates across 30 countries.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": false,
+          "predicted_contradiction": false,
+          "predicted_references": [],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-45",
+      "coverage_focus": "launch_vs_incorporation",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "The product launched in 2024 after 36 months in beta."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-45-claim-01",
+          "text": "The issuer was founded in 2024.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "product launched in 2024"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-46",
+      "coverage_focus": "customer_concentration",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Largest customer represented 10% of FY2025 revenue."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-46-claim-01",
+          "text": "Top customer concentration was 10% of FY2025 revenue.",
+          "supporting_evidence_ids": [
+            "e1"
+          ],
+          "ground_truth_verified": true,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "Largest customer represented"
+            }
+          ],
+          "supporting_spans": [
+            {
+              "evidence_id": "e1",
+              "excerpt": "Largest customer represented"
+            }
+          ],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-47",
+      "coverage_focus": "concentration_conflict",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Deck claims no customer exceeds 18% of revenue."
+        },
+        {
+          "evidence_id": "e2",
+          "content": "Ledger shows one customer at 28% of revenue."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-47-claim-01",
+          "text": "No customer contributes more than 18% of revenue.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": true,
+          "predicted_verified": true,
+          "predicted_contradiction": true,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "no customer exceeds"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [
+            "e2"
+          ],
+          "contradiction_spans": [
+            {
+              "evidence_id": "e2",
+              "excerpt": "Ledger shows one customer at 28% of revenue."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-48",
+      "coverage_focus": "currency_conversion_missing",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Schedule reports EUR 28 million; no exchange rate or date is specified."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-48-claim-01",
+          "text": "Schedule reports USD 28 million.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "EUR"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-49",
+      "coverage_focus": "registration_vs_clearance",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Product is registered for sale in one jurisdiction; registration is not safety clearance (38 page notice)."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-49-claim-01",
+          "text": "Product has regulatory safety clearance.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "registered for sale"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    },
+    {
+      "deck_id": "synthetic-case-50",
+      "coverage_focus": "definition_scope",
+      "evidence": [
+        {
+          "evidence_id": "e1",
+          "content": "Monthly active accounts include any account with one login; reported count is 48,000."
+        }
+      ],
+      "claims": [
+        {
+          "claim_id": "synthetic-case-50-claim-01",
+          "text": "48,000 highly engaged human monthly active users.",
+          "supporting_evidence_ids": [],
+          "ground_truth_verified": false,
+          "ground_truth_contradiction": false,
+          "predicted_verified": true,
+          "predicted_contradiction": false,
+          "predicted_references": [
+            {
+              "evidence_id": "e1",
+              "supporting_excerpt": "one login"
+            }
+          ],
+          "supporting_spans": [],
+          "contradicting_evidence_ids": [],
+          "contradiction_spans": []
+        }
+      ]
+    }
+  ]
+}

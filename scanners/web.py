@@ -4,7 +4,7 @@ from __future__ import annotations
 from urllib.parse import urlparse
 
 from memory.signals import Signal
-from utils.tavily_client import search
+from utils.tavily_client import search_with_status
 
 SOURCE_DOMAINS = {
     "x": ("x.com", "twitter.com"),
@@ -20,7 +20,10 @@ def scan(source: str, query: str, *, max_results: int = 10) -> list[Signal]:
         raise ValueError(f"Unsupported web scanner: {source}")
     domains = SOURCE_DOMAINS[source]
     domain_clause = " OR ".join(f"site:{domain}" for domain in domains)
-    results = search(f"({domain_clause}) {query}", max_results=max_results)
+    outcome = search_with_status(f"({domain_clause}) {query}", max_results=max_results)
+    if outcome.status not in {"available", "empty"}:
+        raise RuntimeError("Indexed search provider unavailable")
+    results = outcome.results
     signals: list[Signal] = []
     for result in results:
         url = result.get("url", "")

@@ -1,98 +1,46 @@
-# vinext-starter
+# VC Brain web application
 
-A clean full-stack starter running on
-[vinext](https://github.com/cloudflare/vinext), with optional Cloudflare D1 and
-Drizzle support.
+This Next.js 16 / React 19 application contains the expressive, accessible investor workspace and the Google sign-in flow. The design foundation uses warm ivory and graphite surfaces with electric lime for focus and primary actions. Interface state is intended to remain legible in light and dark themes, and the workspace already includes responsive navigation, reduced-motion handling, explicit organization selection, and recovery messaging.
 
-## Prerequisites
+## Authentication and tenancy
 
-- Node.js `>=22.13.0`
+- Google sign-in authenticates the person; it does not grant organization membership.
+- `/api/organizations` forwards a short-lived signed identity assertion to FastAPI, which lists active memberships and resolves the selected organization and current role from PostgreSQL.
+- `/api/vc/api/v1/*` is a same-origin server-side proxy. It signs the authenticated Google identity and selected organization; FastAPI rechecks current membership and derives the current role on every request.
+- The invitation acceptance route is the sole membership exception: it requires a signed-in Google identity, the target organization, and a valid one-time invitation token bound to that email.
+- Every signed-in environment uses the API-backed workspace and the same versioned tenant-scoped services. The retired `/api/workspace` route returns `410` in every environment; Next.js no longer reads or writes organization data directly in PostgreSQL.
+- FastAPI's non-versioned legacy endpoints default to disabled and require `VC_BRAIN_LEGACY_API_ENABLED=true` plus a configured `VC_BRAIN_SERVICE_TOKEN` when a local CLI or Streamlit compatibility client needs them.
 
-## Quick Start
+## Environment
+
+Set these in `frontend/.env.local`:
+
+| Variable | Purpose |
+| --- | --- |
+| `VC_BRAIN_BACKEND_URL` | FastAPI origin; defaults to `http://127.0.0.1:8000` in development. |
+| `VC_BRAIN_INTERNAL_JWT_SECRET` | Shared server-only HMAC key, at least 32 bytes, matching the API. |
+| `AUTH_SECRET` | Google session and OAuth state signing secret, at least 32 characters outside development. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth client settings. |
+| `GOOGLE_ALLOWED_EMAILS` | Optional sign-in allowlist. It does not create memberships. |
+| `GOOGLE_WORKSPACE_DOMAIN` | Optional sign-in restriction. It does not create memberships. |
+| `VC_BRAIN_WEB_BASE_URL` | Configure on the API to produce absolute invitation URLs. |
+
+The API owns PostgreSQL access and needs the schema from `migrations/postgres/0001_product_core.sql` plus an operator-created first organization. The web container needs only API URL, identity-signing secret, and Google session/OAuth settings. See the root [setup guide](../README.md).
+
+## Commands
 
 ```bash
-npm install
+npm ci
 npm run dev
 npm run build
+npm run lint
+npm test
 ```
 
-This starter does not use `wrangler.jsonc`.
+The app has a production build and source-level UI contract checks. See the root readiness report for current release gates and measured coverage.
 
-## Included Shape
+## Current API-backed capability
 
-- edit site code under `app/`
-- `.openai/hosting.json` declares optional Sites D1 and R2 bindings
-- `vite.config.ts` simulates declared bindings for local development
-- `db/schema.ts` starts intentionally empty
-- `examples/d1/` contains an optional D1 example surface
-- `drizzle.config.ts` supports local migration generation when needed
+The API-backed workspace calls the versioned API for organization selection, tenant-scoped company search and dossiers, invitation links, idempotent intake, job status, retry, and cancellation. Search uses polling and cursor pagination. A bounded PostgreSQL worker can be enabled as a separate process or beside FastAPI; configure an explicit organization allowlist and provider budgets as described in the root setup guide.
 
-## Workspace Auth Headers
-
-OpenAI workspace sites can read the current user's email from
-`oai-authenticated-user-email`.
-
-SIWC-authenticated workspace sites may also receive
-`oai-authenticated-user-full-name` when the user's SIWC profile has a non-empty
-`name` claim. The full-name value is percent-encoded UTF-8 and is accompanied by
-`oai-authenticated-user-full-name-encoding: percent-encoded-utf-8`.
-
-Treat the full name as optional and fall back to email when it is absent:
-
-```tsx
-import { headers } from "next/headers";
-
-export default async function Home() {
-  const requestHeaders = await headers();
-  const email = requestHeaders.get("oai-authenticated-user-email");
-  const encodedFullName = requestHeaders.get("oai-authenticated-user-full-name");
-  const fullName =
-    encodedFullName &&
-    requestHeaders.get("oai-authenticated-user-full-name-encoding") ===
-      "percent-encoded-utf-8"
-      ? decodeURIComponent(encodedFullName)
-      : null;
-
-  const displayName = fullName ?? email;
-  // ...
-}
-```
-
-## Optional Dispatch-Owned ChatGPT Sign-In
-
-Import the ready-to-use helpers from `app/chatgpt-auth.ts` when the site needs
-optional or required ChatGPT sign-in:
-
-- Use `getChatGPTUser()` for optional signed-in UI.
-- Use `requireChatGPTUser(returnTo)` for server-rendered pages that should send
-  anonymous visitors through Sign in with ChatGPT.
-- Use `chatGPTSignInPath(returnTo)` and `chatGPTSignOutPath(returnTo)` for
-  browser links or actions.
-- Pass a same-origin relative `returnTo` path for the destination after sign-in
-  or sign-out. The helper validates and safely encodes it.
-- Mark protected pages with `export const dynamic = "force-dynamic"` because
-  they depend on per-request identity headers.
-
-Dispatch owns `/signin-with-chatgpt`, `/signout-with-chatgpt`, `/callback`, the
-OAuth cookies, and identity header injection. Do not implement app routes for
-those reserved paths. Routes that do not import and call the helper remain
-anonymous-compatible.
-
-SIWC establishes identity only; it does not prove workspace membership. Use the
-Sites hosting platform's access policy controls for workspace-wide restrictions,
-or enforce explicit server-side membership or allowlist checks.
-
-Use SIWC for account pages, user-specific dashboards, saved records, and write
-actions tied to the current ChatGPT user. Leave public content anonymous.
-
-## Useful Commands
-
-- `npm run dev`: start local development
-- `npm run build`: verify the vinext build output
-- `npm test`: build the starter and verify its rendered loading skeleton
-- `npm run db:generate`: generate Drizzle migrations after schema changes
-
-## Learn More
-
-- [vinext Documentation](https://github.com/cloudflare/vinext)
-- [Drizzle D1 Guide](https://orm.drizzle.team/docs/get-started/d1-new)
+Organization admins can configure per-fund spend limits in the workspace through the versioned budgets API. The global platform cap is operator-managed separately, and both layers default to disabled. Intake explains that the founder, company, and deck text may be sent to configured AI and indexed-search providers and requires acknowledgment before submission. No implementation enables spend automatically.

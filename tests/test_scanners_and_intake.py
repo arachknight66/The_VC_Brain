@@ -42,10 +42,12 @@ def test_github_scanner_normalizes_public_api(monkeypatch):
 
 
 def test_web_scanner_enforces_requested_public_domain(monkeypatch):
+    from utils.tavily_client import SearchOutcome
+
     monkeypatch.setattr(
         web,
-        "search",
-        lambda *args, **kwargs: [
+        "search_with_status",
+        lambda *args, **kwargs: SearchOutcome([
             {
                 "title": "Founder profile",
                 "url": "https://www.linkedin.com/in/founder",
@@ -53,11 +55,24 @@ def test_web_scanner_enforces_requested_public_domain(monkeypatch):
                 "score": 0.91,
             },
             {"title": "Noise", "url": "https://example.com", "content": "Ignore", "score": 1},
-        ],
+        ], "available"),
     )
     signals = web.scan("linkedin", "Example founder")
     assert [signal.source_url for signal in signals] == ["https://www.linkedin.com/in/founder"]
     assert signals[0].score == 91
+
+
+def test_web_scanner_surfaces_provider_outage_instead_of_treating_it_as_empty(monkeypatch):
+    from utils.tavily_client import SearchOutcome
+
+    monkeypatch.setattr(web, "search_with_status", lambda *args, **kwargs: SearchOutcome([], "unavailable"))
+
+    try:
+        web.scan("linkedin", "Example founder")
+    except RuntimeError as exc:
+        assert str(exc) == "Indexed search provider unavailable"
+    else:
+        raise AssertionError("provider outage was reported as an empty search")
 
 
 def test_orchestrator_persists_and_deduplicates(monkeypatch, tmp_path):
@@ -110,7 +125,7 @@ def test_dashboard_summary_uses_persisted_workflow_metrics(tmp_path, monkeypatch
     record.founder_score.value = 82
     record.founder_score.confidence = 0.8
     record.memo = {"company_snapshot": "Snapshot"}
-    record.build_evidence.tier = "verified_working"
+    record.build_evidence.tier = "human_verified"
     record.trust_claims = [
         TrustClaim("Verified claim", confidence=0.9, evidence_category="known_verified"),
         TrustClaim("Open claim", confidence=0.3, evidence_category="unverifiable"),
@@ -174,10 +189,12 @@ def test_arxiv_scanner_normalizes_public_api(monkeypatch):
 
 
 def test_producthunt_scan_enforces_domain(monkeypatch):
+    from utils.tavily_client import SearchOutcome
+
     monkeypatch.setattr(
         web,
-        "search",
-        lambda *args, **kwargs: [
+        "search_with_status",
+        lambda *args, **kwargs: SearchOutcome([
             {
                 "title": "Product Launch",
                 "url": "https://www.producthunt.com/posts/flowbench",
@@ -185,7 +202,7 @@ def test_producthunt_scan_enforces_domain(monkeypatch):
                 "score": 0.88,
             },
             {"title": "Noise", "url": "https://other.com/flowbench", "content": "Ignore", "score": 0.99},
-        ],
+        ], "available"),
     )
     signals = web.scan("producthunt", "Flowbench")
     assert [signal.source_url for signal in signals] == ["https://www.producthunt.com/posts/flowbench"]

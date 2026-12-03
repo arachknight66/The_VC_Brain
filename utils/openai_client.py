@@ -7,19 +7,54 @@ without erroring or costing money.
 from __future__ import annotations
 
 import json
+import base64
 import logging
 import os
+import re
+import time
 
-from dotenv import load_dotenv
-from openai import OpenAI
+from pydantic import BaseModel, ValidationError
+from utils.provider_usage import (
+    MAX_COMPLETION_TOKENS,
+    ProviderBudgetExceeded,
+    current_usage,
+)
+from utils.runtime_mode import current_mode
 
-load_dotenv()
+try:
+    from dotenv import load_dotenv
+
+    load_dotenv()
+except ImportError:
+    pass
+
+try:
+    from openai import OpenAI
+except ImportError:
+    OpenAI = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
 MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o")
 _api_key = os.environ.get("OPENAI_API_KEY")
-_client = OpenAI(api_key=_api_key) if _api_key else None
+_client = None
+
+
+def _configured_timeout() -> float:
+    try:
+        configured = float(os.getenv("OPENAI_TIMEOUT_SECONDS", "25"))
+    except (TypeError, ValueError):
+        configured = 25.0
+    return max(2.0, min(90.0, configured))
+
+
+if _api_key and OpenAI is not None:
+    # No hidden SDK retries: the durable job layer owns bounded retries.
+    _client = OpenAI(
+        api_key=_api_key,
+        timeout=_configured_timeout(),
+        max_retries=0,
+    )
 
 
 def is_live() -> bool:
@@ -33,10 +68,15 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
     string rather than raising, so a demo run never hard-fails on a
     missing key or a transient API error.
     """
-    if _client is None:
+    if _client is None or current_mode() == "synthetic_demo":
         return _stub_response(system_prompt, user_prompt, json_mode)
 
     try:
+        started = time.monotonic()
+        usage = current_usage()
+        if usage:
+            system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
+            usage.reserve_model_call(len(system_prompt) + len(user_prompt))
         kwargs = {}
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -47,11 +87,20 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
+            max_completion_tokens=MAX_COMPLETION_TOKENS,
             **kwargs,
         )
+        if usage:
+            usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         return response.choices[0].message.content or ""
-    except Exception as exc:  # noqa: BLE001 - hackathon-scope: never let an LLM outage kill the pipeline
-        logger.warning("OpenAI call failed (%s); falling back to stub response", exc)
+    except ProviderBudgetExceeded as exc:
+        logger.warning("OpenAI call held by evaluation budget (%s)", exc.__class__.__name__)
+        return _stub_response(system_prompt, user_prompt, json_mode)
+    except Exception as exc:  # noqa: BLE001 - provider outages become explicit partial results
+        usage = current_usage()
+        if usage:
+            usage.uncertain_outcome = True
+        logger.warning("OpenAI call failed (%s)", exc.__class__.__name__)
         return _stub_response(system_prompt, user_prompt, json_mode)
 
 
@@ -63,6 +112,119 @@ def chat_json(system_prompt: str, user_prompt: str, *, temperature: float = 0.4)
     except (json.JSONDecodeError, TypeError):
         logger.warning("Failed to parse JSON from model output; returning empty dict")
         return {}
+
+
+def chat_structured(
+    system_prompt: str,
+    user_prompt: str,
+    response_model: type[BaseModel],
+    *,
+    temperature: float = 0.4,
+) -> BaseModel | None:
+    """Request strict JSON Schema output and validate it before returning."""
+    if _client is None or current_mode() == "synthetic_demo":
+        return None
+    schema_name = re.sub(r"[^a-zA-Z0-9_-]", "_", response_model.__name__)[:64] or "response"
+    response_format = {
+        "type": "json_schema",
+        "json_schema": {
+            "name": schema_name,
+            "strict": True,
+            "schema": response_model.model_json_schema(),
+        },
+    }
+    try:
+        started = time.monotonic()
+        usage = current_usage()
+        if usage:
+            system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
+            usage.reserve_model_call(len(system_prompt) + len(user_prompt))
+        response = _client.chat.completions.create(
+            model=MODEL,
+            temperature=temperature,
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            response_format=response_format,
+            max_completion_tokens=MAX_COMPLETION_TOKENS,
+        )
+        if usage:
+            usage.record_model_response(response, latency_seconds=time.monotonic() - started)
+        message = response.choices[0].message
+        if getattr(message, "refusal", None):
+            logger.warning("OpenAI refused structured response for schema %s", schema_name)
+            return None
+        content = message.content
+        if not content:
+            return None
+        return response_model.model_validate_json(content, strict=True)
+    except ProviderBudgetExceeded as exc:
+        logger.warning("Structured output held by evaluation budget (%s)", exc.__class__.__name__)
+        return None
+    except (ValidationError, ValueError, TypeError, IndexError, AttributeError) as exc:
+        logger.warning("OpenAI structured response failed schema validation (%s)", exc.__class__.__name__)
+        return None
+    except Exception as exc:  # noqa: BLE001 - provider failure becomes an explicit unavailable result
+        usage = current_usage()
+        if usage:
+            usage.uncertain_outcome = True
+        logger.warning("OpenAI structured call failed (%s)", exc.__class__.__name__)
+        return None
+
+
+def chat_vision_structured(
+    system_prompt: str,
+    user_prompt: str,
+    images: list[dict],
+    response_model: type[BaseModel],
+) -> BaseModel | None:
+    """Analyze bounded, in-memory page images with the same spend ledger."""
+    if _client is None or current_mode() == "synthetic_demo" or not 1 <= len(images) <= 5:
+        return None
+    schema_name = re.sub(r"[^a-zA-Z0-9_-]", "_", response_model.__name__)[:64] or "response"
+    response_format = {"type": "json_schema", "json_schema": {
+        "name": schema_name, "strict": True, "schema": response_model.model_json_schema(),
+    }}
+    usage = current_usage()
+    try:
+        if usage:
+            system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
+            usage.reserve_vision_call(len(system_prompt) + len(user_prompt), len(images))
+        content: list[dict] = [{"type": "text", "text": user_prompt}]
+        for page in images:
+            encoded = page.get("jpeg_base64")
+            if not isinstance(encoded, str):
+                return None
+            raw = base64.b64decode(encoded, validate=True)
+            if len(raw) > 600_000 or not raw.startswith(b"\xff\xd8\xff"):
+                return None
+            content.append({"type": "image_url", "image_url": {
+                "url": "data:image/jpeg;base64," + encoded, "detail": "high",
+            }})
+        started = time.monotonic()
+        response = _client.chat.completions.create(
+            model=MODEL, temperature=0,
+            messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": content}],
+            response_format=response_format, max_completion_tokens=MAX_COMPLETION_TOKENS,
+        )
+        if usage:
+            usage.record_model_response(response, latency_seconds=time.monotonic() - started)
+        message = response.choices[0].message
+        if getattr(message, "refusal", None) or not message.content:
+            return None
+        return response_model.model_validate_json(message.content, strict=True)
+    except ProviderBudgetExceeded as exc:
+        logger.warning("Vision analysis held by evaluation budget (%s)", exc.__class__.__name__)
+        return None
+    except (ValidationError, ValueError, TypeError, IndexError, AttributeError) as exc:
+        logger.warning("Vision output failed schema validation (%s)", exc.__class__.__name__)
+        return None
+    except Exception as exc:  # noqa: BLE001 - never turn provider failure into an invented visual result
+        if usage:
+            usage.uncertain_outcome = True
+        logger.warning("Vision provider failed (%s)", exc.__class__.__name__)
+        return None
 
 
 def _stub_response(system_prompt: str, user_prompt: str, json_mode: bool) -> str:

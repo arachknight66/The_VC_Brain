@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+from unittest.mock import patch
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from utils import openai_client
+
+
+class SampleResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: float = Field(ge=0, le=100)
+    rationale: str
+
+
+class FakeCompletions:
+    def __init__(self, content: str):
+        self.content = content
+        self.kwargs = None
+
+    def create(self, **kwargs):
+        self.kwargs = kwargs
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=self.content))])
+
+
+class FakeClient:
+    def __init__(self, content: str):
+        self.completions = FakeCompletions(content)
+        self.chat = SimpleNamespace(completions=self.completions)
+
+
+def test_structured_call_sends_strict_schema_and_validates_response():
+    client = FakeClient('{"score": 82, "rationale": "Supported by evidence."}')
+    with patch.object(openai_client, "_client", client):
+        result = openai_client.chat_structured("system", "user", SampleResponse)
+
+    assert isinstance(result, SampleResponse)
+    assert result.score == 82
+    response_format = client.completions.kwargs["response_format"]
+    assert response_format["type"] == "json_schema"
+    assert response_format["json_schema"]["strict"] is True
+
+
+def test_structured_call_rejects_out_of_range_or_extra_fields():
+    client = FakeClient('{"score": 120, "rationale": "Unsupported.", "extra": true}')
+    with patch.object(openai_client, "_client", client):
+        result = openai_client.chat_structured("system", "user", SampleResponse)
+
+    assert result is None
+
+
+def test_vision_call_sends_bounded_low_detail_images_and_validates_page_provenance():
+    from agents.contracts import VisualPageObservationsResponse
+    import base64
+
+    jpeg = base64.b64encode(b"\xff\xd8\xfffixture").decode("ascii")
+    client = FakeClient('{"observations":[{"page_number":3,"observation":"Revenue chart shows a rising line; units are not legible."}]}')
+    with patch.object(openai_client, "_client", client):
+        result = openai_client.chat_vision_structured(
+            "Describe only what is visible.", "Selected page: 3", [{"page_number": 3, "jpeg_base64": jpeg}],
+            VisualPageObservationsResponse,
+        )
+
+    assert result is not None
+    assert result.observations[0].page_number == 3
+    image_part = client.completions.kwargs["messages"][1]["content"][1]
+    assert image_part["type"] == "image_url"
+    assert image_part["image_url"]["detail"] == "high"
+    assert client.completions.kwargs["response_format"]["json_schema"]["strict"] is True

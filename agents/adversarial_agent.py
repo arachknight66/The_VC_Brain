@@ -9,11 +9,17 @@ and every function in this module only ever touches that bundle.
 """
 from __future__ import annotations
 
-from agents.base import agent_stage
-from memory.models import FounderRecord
-from utils.openai_client import chat_json
+import json
 
-SYSTEM_PROMPT = """You are an adversarial venture capital due-diligence analyst. Your sole job is to construct the strongest possible case AGAINST investing in this company, using ONLY the raw evidence provided. You must not assume or fabricate any bull-case narratives.
+from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, sanitize_untrusted_text
+from agents.contracts import AdversarialReviewResponse
+from memory.models import FounderRecord
+from utils.openai_client import chat_structured
+from utils.runtime_mode import current_mode
+
+SYSTEM_PROMPT = f"""You are an adversarial venture capital due-diligence analyst. Your sole job is to construct the strongest possible case AGAINST investing in this company, using ONLY the raw evidence provided. You must not assume or fabricate any bull-case narratives.
+
+{UNTRUSTED_DATA_NOTICE}
 
 Focus your bear case on standard early-stage failure modes:
 1. Platform & Incumbent Dependency: Is the company building a product that incumbents or foundational model providers (e.g. OpenAI, Google, AWS) can easily release as a minor feature update, leaving them with no defensibility?
@@ -24,19 +30,24 @@ Focus your bear case on standard early-stage failure modes:
 Be maximally critical: weight contradicted and unverifiable claims heavily, treat "unverifiable" build evidence as a major red flag, and identify patterns of founder overstatement.
 
 Respond ONLY with a JSON object:
-{
+{{
   "bear_case_summary": "<2-3 sentence thesis outlining the core structural reason why this company is likely to fail>",
   "key_risks": ["risk 1 (focus on GTM, defensibility, or execution)", "risk 2", ...],
   "unresolved_red_flags": ["red flag 1 (citing specific contradicted/unverifiable evidence)", ...],
   "what_would_change_my_mind": "<1-2 sentences stating exactly what hard, verifiable evidence would invalidate this bear case>"
-}"""
+}}"""
 
 
 def _evidence_bundle(record: FounderRecord) -> dict:
     """Redacted view of the record: raw evidence only, never record.memo."""
+    filtered_raw_inputs = {
+        k: v
+        for k, v in (record.raw_inputs or {}).items()
+        if not k.startswith("_") and k != "deck_images"
+    }
     return {
         "company_name": record.company_name,
-        "raw_inputs": record.raw_inputs,
+        "raw_inputs": filtered_raw_inputs,
         "axis_scores": {k: v.to_dict() for k, v in record.axis_scores.items()},
         "trust_claims": [c.to_dict() for c in record.trust_claims],
         "build_evidence": record.build_evidence.to_dict(),
@@ -64,8 +75,10 @@ def _stub_bear_case(bundle: dict) -> dict:
     be = bundle["build_evidence"]
     if be["tier"] == "unverifiable":
         red_flags.append("Build claim could not be independently corroborated by any signal checked.")
-    elif be["tier"] == "verified_submitted":
-        risks.append("Only a hackathon submission was confirmed — no live working artifact found.")
+    elif be["tier"] == "public_artifact_observed":
+        risks.append("A public build artifact was observed, but no human product review is recorded.")
+    elif be["tier"] == "endpoint_reachable":
+        risks.append("An endpoint responded, but that does not establish product functionality.")
 
     conf = bundle.get("entity_resolution_confidence")
     if conf is not None and conf < 0.55:
@@ -88,10 +101,21 @@ def _stub_bear_case(bundle: dict) -> dict:
 @agent_stage("adversarial_review")
 def run(record: FounderRecord) -> FounderRecord:
     bundle = _evidence_bundle(record)
-    data = chat_json(SYSTEM_PROMPT, str(bundle))
+    prompt_payload = f"<untrusted_founder_input>\n{sanitize_untrusted_text(json.dumps(bundle, indent=2), 16000)}\n</untrusted_founder_input>"
+    response = chat_structured(SYSTEM_PROMPT, prompt_payload, AdversarialReviewResponse)
+    data = response.model_dump() if response is not None else None
 
-    if not data or data.get("_stub"):
+    if not data and current_mode() == "synthetic_demo":
         data = _stub_bear_case(bundle)
+    if not data:
+        record.adversarial_view = {
+            "bear_case_summary": "Adversarial review unavailable: no validated model response was produced.",
+            "key_risks": [],
+            "unresolved_red_flags": [],
+            "what_would_change_my_mind": "Retry the adversarial review after the model provider recovers.",
+        }
+        record.agent_statuses["adversarial_review"] = "unavailable"
+        return record
 
     record.adversarial_view = {
         "bear_case_summary": data.get("bear_case_summary", ""),
@@ -99,4 +123,7 @@ def run(record: FounderRecord) -> FounderRecord:
         "unresolved_red_flags": data.get("unresolved_red_flags", []),
         "what_would_change_my_mind": data.get("what_would_change_my_mind", ""),
     }
+    record.agent_statuses["adversarial_review"] = (
+        "synthetic_demo" if current_mode() == "synthetic_demo" else "succeeded"
+    )
     return record

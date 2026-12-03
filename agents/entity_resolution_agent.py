@@ -7,14 +7,38 @@ mismatch or ambiguity (build.md Section 5.2).
 """
 from __future__ import annotations
 
+from difflib import SequenceMatcher
 import re
 
-from rapidfuzz import fuzz
+try:
+    from rapidfuzz import fuzz
+except ImportError:
+    fuzz = None  # type: ignore[assignment]
 
 from agents.base import agent_stage
 from memory.models import FounderRecord
 
 MISMATCH_THRESHOLD = 55  # token_set_ratio below this is flagged as a likely mismatch
+
+
+def _token_set_ratio(left: str, right: str) -> float:
+    if fuzz is not None:
+        return float(fuzz.token_set_ratio(left, right))
+    t1 = set(left.split())
+    t2 = set(right.split())
+    common = " ".join(sorted(t1 & t2))
+    c1 = " ".join(sorted(t1))
+    c2 = " ".join(sorted(t2))
+    candidates = [
+        SequenceMatcher(None, c1, c2).ratio(),
+        SequenceMatcher(None, left.replace(" ", ""), right.replace(" ", "")).ratio(),
+    ]
+    if common:
+        candidates.extend([
+            SequenceMatcher(None, common, c1).ratio(),
+            SequenceMatcher(None, common, c2).ratio(),
+        ])
+    return max(candidates) * 100.0
 
 
 def _slug_to_words(slug: str) -> str:
@@ -44,7 +68,7 @@ def run(record: FounderRecord) -> FounderRecord:
         record.entity_resolution_confidence = None
         return record
 
-    scores = [fuzz.token_set_ratio(name.lower(), candidate.lower()) for _, candidate in candidates]
+    scores = [_token_set_ratio(name.lower(), candidate.lower()) for _, candidate in candidates]
     best = max(scores)
     # entity_resolution_confidence IS the flag: low confidence = the mismatch is
     # surfaced (in the UI / memo) rather than silently proceeding as if resolved.

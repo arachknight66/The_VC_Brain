@@ -5,9 +5,13 @@ import json
 import logging
 import os
 import re
+from difflib import SequenceMatcher
 from pathlib import Path
 
-from rapidfuzz import fuzz
+try:
+    from rapidfuzz import fuzz
+except ImportError:
+    fuzz = None  # type: ignore[assignment]
 
 from memory.signals import Signal
 
@@ -54,9 +58,12 @@ def scan(query: str, *, max_results: int = 10, cohorts_path: Path | str | None =
             elif normalized_query in comp_lower or comp_lower in normalized_query:
                 score = 90.0
             else:
-                ratio = fuzz.token_set_ratio(normalized_query, comp_lower)
-                partial = fuzz.partial_ratio(normalized_query, comp_lower)
-                score = max(float(ratio), float(partial))
+                if fuzz is not None:
+                    ratio = fuzz.token_set_ratio(normalized_query, comp_lower)
+                    partial = fuzz.partial_ratio(normalized_query, comp_lower)
+                    score = max(float(ratio), float(partial))
+                else:
+                    score = SequenceMatcher(None, normalized_query, comp_lower).ratio() * 100.0
 
             if score >= MATCH_THRESHOLD:
                 candidates.append((score, company, accelerator, batch))

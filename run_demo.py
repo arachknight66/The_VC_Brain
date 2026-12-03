@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import time
+from typing import Callable
 
 from agents import (
     adversarial_agent,
@@ -35,36 +36,122 @@ from memory.models import FounderRecord, now_iso
 from memory.scoring import compute_founder_score
 from memory.store import FounderStore
 from utils import openai_client, tavily_client
+from utils.runtime_mode import use_runtime_mode
 
 
-def run_pipeline(record: FounderRecord, store: FounderStore) -> FounderRecord:
-    linkedin_agent.run(record)
-    entity_resolution_agent.run(record)
-    thesis_matching_agent.run(record)
+def run_pipeline(
+    record: FounderRecord,
+    store: FounderStore,
+    *,
+    mode: str = "live",
+    completed_stages: set[str] | None = None,
+    checkpoint: Callable[[str, str, FounderRecord, str | None], None] | None = None,
+    started_at_monotonic: float | None = None,
+) -> FounderRecord:
+    """Run live analysis or explicitly labeled deterministic synthetic demo.
 
-    if record.screened_out:
-        print(f"  SCREENED OUT at thesis match: {record.screened_out_reason}")
-        store.upsert(record, score_context="screened_out_at_thesis_match")
+    Live work never turns a missing model response into heuristic investment
+    scores. Synthetic demo mode uses local placeholders and is never selected
+    by an API request.
+    """
+    if mode not in {"live", "synthetic_demo"}:
+        raise ValueError("mode must be 'live' or 'synthetic_demo'")
+
+    started_at = started_at_monotonic if started_at_monotonic is not None else time.monotonic()
+    completed = completed_stages or set()
+
+    def persist(context: str) -> FounderRecord:
+        record.timing.elapsed_seconds = round(time.monotonic() - started_at, 4)
+        record.timing.stage_duration_total_seconds = round(sum(record.timing.stage_timings.values()), 4)
+        store.upsert(record, score_context=context)
         return record
 
-    cold_start_agent.run(record)
-    founder_axis_agent.run(record)
-    market_axis_agent.run(record)
-    idea_vs_market_agent.run(record)
-    build_evidence_agent.run(record)
-    trust_score_agent.run(record)
+    def run_stage(stage_key: str, agent) -> None:
+        if stage_key in completed:
+            return
+        if checkpoint:
+            checkpoint(stage_key, "running", record, None)
+        agent.run(record)
+        if checkpoint:
+            status_keys = {
+                "linkedin": "linkedin_evidence",
+                "market_axis": "market_axis",
+                "build_evidence": "build_evidence",
+                "trust_score": "trust_score",
+                "adversarial": "adversarial_review",
+                "memo": "memo_generation",
+            }
+            axis_keys = {"founder_axis": "founder", "idea_vs_market": "idea_vs_market"}
+            stage_status = "succeeded"
+            provider_status = record.agent_statuses.get(status_keys.get(stage_key, ""))
+            if provider_status in {"partial", "unavailable"}:
+                stage_status = "partial"
+            axis_key = axis_keys.get(stage_key)
+            if axis_key and (record.axis_scores.get(axis_key) is None or record.axis_scores[axis_key].status != "available"):
+                stage_status = "partial"
+            checkpoint(stage_key, stage_status, record, "provider_unavailable" if stage_status == "partial" else None)
 
-    previous = store.find_by_name(record.name)
-    compute_founder_score(record, previous_value=previous.founder_score.value if previous else None)
+    with use_runtime_mode(mode):
+        record.assessment_status = "synthetic_demo" if mode == "synthetic_demo" else "running"
+        run_stage("thesis_gate", thesis_matching_agent)
 
-    memo_agent.run(record)
-    adversarial_agent.run(record)
+        if record.screened_out:
+            record.assessment_status = "screened_out"
+            return persist("screened_out_at_thesis_match")
 
-    record.timing.memo_ready_at = now_iso()
-    record.timing.elapsed_seconds = sum(record.timing.stage_timings.values())
+        # Identity resolution is a local consistency check. It runs after the
+        # cheap thesis gate and before any founder scoring or external lookup.
+        run_stage("entity_resolution", entity_resolution_agent)
 
-    store.upsert(record, score_context="run_demo pipeline run")
-    return record
+        if mode == "live" and not openai_client.is_live():
+            record.assessment_status = "unavailable"
+            record.agent_statuses["model_assessment"] = "unavailable"
+            return persist("live assessment unavailable: OpenAI provider is not configured")
+
+        run_stage("linkedin", linkedin_agent)
+
+        run_stage("cold_start", cold_start_agent)
+        run_stage("founder_axis", founder_axis_agent)
+        run_stage("market_axis", market_axis_agent)
+        run_stage("idea_vs_market", idea_vs_market_agent)
+        run_stage("build_evidence", build_evidence_agent)
+        run_stage("trust_score", trust_score_agent)
+
+        if mode == "live":
+            unavailable_axis = any(
+                record.axis_scores.get(axis) is None or record.axis_scores[axis].status != "available"
+                for axis in ("founder", "market", "idea_vs_market")
+            )
+            incomplete_stages = any(
+                status in {"partial", "unavailable"}
+                for status in record.agent_statuses.values()
+            )
+            if unavailable_axis or incomplete_stages:
+                record.assessment_status = "partial"
+                return persist("live assessment partial: one or more evidence providers failed")
+
+        run_stage("adversarial", adversarial_agent)
+        if mode == "live" and record.agent_statuses.get("adversarial_review") != "succeeded":
+            record.assessment_status = "partial"
+            return persist("live assessment partial: adversarial review unavailable")
+
+        if "composite_score" not in completed:
+            if checkpoint:
+                checkpoint("composite_score", "running", record, None)
+            previous = store.find_by_name(record.name, record.company_name)
+            compute_founder_score(record, previous_value=previous.founder_score.value if previous else None)
+            if checkpoint:
+                checkpoint("composite_score", "succeeded", record, None)
+
+        run_stage("memo", memo_agent)
+        if mode == "live" and record.agent_statuses.get("memo_generation") != "succeeded":
+            record.assessment_status = "partial"
+            return persist("live assessment partial: memo generation unavailable")
+
+        record.timing.memo_ready_at = now_iso()
+        record.assessment_status = "synthetic_demo" if mode == "synthetic_demo" else "succeeded"
+
+        return persist(f"{mode} pipeline run")
 
 
 def print_summary(results: list[FounderRecord]) -> None:
@@ -97,7 +184,8 @@ def main() -> None:
 
     print("=" * 108)
     print("VC BRAIN — end-to-end demo run")
-    print(f"OpenAI live: {openai_client.is_live()}    Tavily live: {tavily_client.is_live()}")
+    print("Execution mode: SYNTHETIC DEMO — no external provider calls will be made")
+    print(f"Configured providers (not called): OpenAI={openai_client.is_live()} Tavily={tavily_client.is_live()}")
     print("=" * 108)
 
     store = FounderStore()
@@ -112,7 +200,7 @@ def main() -> None:
     for record in records:
         print(f"--- {record.company_name} ({record.name}) [{record.source_channel}] ---")
         t0 = time.monotonic()
-        run_pipeline(record, store)
+        run_pipeline(record, store, mode="synthetic_demo")
         wall_clock = time.monotonic() - t0
         print(f"  wall-clock: {wall_clock:.2f}s")
         results.append(record)

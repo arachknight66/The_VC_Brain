@@ -16,7 +16,14 @@ from utils.tavily_client import search
 
 
 def _is_cold_start(raw: dict) -> bool:
-    return not raw.get("github_handle") and not raw.get("has_funding_history") and not raw.get("has_accelerator_history")
+    has_track_record = bool(
+        raw.get("github_handle")
+        or raw.get("has_funding_history")
+        or raw.get("has_accelerator_history")
+        or raw.get("claimed_hackathon")
+        or raw.get("claimed_demo_url")
+    )
+    return not has_track_record
 
 
 def _result_text(result: dict) -> str:

@@ -19,18 +19,19 @@ LOCAL_DB_PATH = os.path.join(os.path.dirname(__file__), "vc_brain.db")
 BUNDLED_DEMO_DB_PATH = os.path.join(
     os.path.dirname(__file__), "..", "data", "demo", "vc_brain.db"
 )
-DB_PATH = "/tmp/vc_brain.db" if os.getenv("VERCEL") else LOCAL_DB_PATH
+DB_PATH = os.getenv("VC_BRAIN_DB_PATH") or (
+    "/tmp/vc_brain.db" if os.getenv("VERCEL") else LOCAL_DB_PATH
+)
 
 
 def _prepare_runtime_database() -> None:
-    """Seed Vercel's writable temporary filesystem from the bundled demo DB."""
-    if not os.getenv("VERCEL") or os.path.exists(DB_PATH):
+    """Seed the runtime SQLite database from the bundled demo DB when absent."""
+    if os.path.exists(DB_PATH):
         return
     if os.path.exists(BUNDLED_DEMO_DB_PATH):
+        os.makedirs(os.path.dirname(os.path.abspath(DB_PATH)), exist_ok=True)
         shutil.copyfile(BUNDLED_DEMO_DB_PATH, DB_PATH)
 
-
-_prepare_runtime_database()
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS founders (
@@ -49,12 +50,19 @@ CREATE INDEX IF NOT EXISTS idx_founders_score ON founders (founder_score);
 class FounderStore:
     def __init__(self, db_path: str = DB_PATH):
         self.db_path = db_path
+        # Importing domain code in a production worker must not copy or create
+        # the demo SQLite database. Seed only when a local compatibility store
+        # is explicitly instantiated at its configured default path.
+        if os.path.abspath(db_path) == os.path.abspath(DB_PATH):
+            _prepare_runtime_database()
         self._init_db()
 
     @contextmanager
     def _connect(self):
-        conn = sqlite3.connect(self.db_path)
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
         conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL;")
+        conn.execute("PRAGMA busy_timeout=30000;")
         try:
             yield conn
             conn.commit()
@@ -65,13 +73,19 @@ class FounderStore:
         with self._connect() as conn:
             conn.executescript(_SCHEMA)
 
-    def find_by_name(self, name: str) -> Optional[FounderRecord]:
-        """Entity match for repeat pipeline runs (case-insensitive name match)."""
+    def find_by_name(self, name: str, company_name: Optional[str] = None) -> Optional[FounderRecord]:
+        """Entity match for repeat pipeline runs (case-insensitive name + optional company match)."""
         with self._connect() as conn:
-            row = conn.execute(
-                "SELECT record_json FROM founders WHERE lower(name) = lower(?) LIMIT 1",
-                (name,),
-            ).fetchone()
+            if company_name:
+                row = conn.execute(
+                    "SELECT record_json FROM founders WHERE lower(name) = lower(?) AND lower(company_name) = lower(?) LIMIT 1",
+                    (name, company_name),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    "SELECT record_json FROM founders WHERE lower(name) = lower(?) LIMIT 1",
+                    (name,),
+                ).fetchone()
         if row is None:
             return None
         return FounderRecord.from_dict(json.loads(row["record_json"]))
@@ -93,11 +107,11 @@ class FounderStore:
         return [FounderRecord.from_dict(json.loads(r["record_json"])) for r in rows]
 
     def upsert(self, record: FounderRecord, score_context: Optional[str] = None) -> FounderRecord:
-        """Insert or update a record. If a prior record exists for this name,
+        """Insert or update a record. If a prior record exists for this name + company,
         carries forward founder_score.history (appending a new entry rather
         than overwriting) before saving.
         """
-        existing = self.find_by_name(record.name)
+        existing = self.find_by_name(record.name, record.company_name)
         if existing is not None:
             record.founder_id = existing.founder_id
             record.first_seen_at = existing.first_seen_at

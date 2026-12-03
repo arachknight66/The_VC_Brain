@@ -10,7 +10,8 @@ founder_score.value is a weighted blend of three components, each 0-100:
     with any contradicted claim forced to 0 regardless of its stated
     confidence (a contradiction is a red flag, not partial credit).
   - build_component (15%): build_evidence tier mapped to a fixed score
-    (verified_working=100, verified_submitted=60, unverifiable=20).
+    (human_verified=100, public_artifact_observed=45, endpoint_reachable=30,
+    unverifiable=20). Automated observations do not imply software quality.
     Skipped (weight redistributed to axis/trust) when build_evidence is
     not_applicable, i.e. the founder made no build claim to check.
 
@@ -27,10 +28,12 @@ from memory.models import FounderRecord
 AXIS_WEIGHT = 0.60
 TRUST_WEIGHT = 0.25
 BUILD_WEIGHT = 0.15
+SCORING_FORMULA_VERSION = "evidence-grounded-v2"
 
 BUILD_TIER_SCORE = {
-    "verified_working": 100.0,
-    "verified_submitted": 60.0,
+    "human_verified": 100.0,
+    "public_artifact_observed": 45.0,
+    "endpoint_reachable": 30.0,
     "unverifiable": 20.0,
 }
 
@@ -45,7 +48,27 @@ def _axis_component(record: FounderRecord) -> float:
 def _trust_component(record: FounderRecord) -> float:
     if not record.trust_claims:
         return 50.0  # neutral: nothing to check
-    values = [0.0 if c.contradiction_flag else c.confidence * 100 for c in record.trust_claims]
+    evidence_by_id = {evidence.evidence_id: evidence for evidence in record.source_evidence}
+    values = []
+    for claim in record.trust_claims:
+        if claim.contradiction_flag:
+            values.append(0.0)
+            continue
+        verified_reference = any(
+            (evidence := evidence_by_id.get(reference.evidence_id)) is not None
+            and reference.supporting_excerpt.strip()
+            and reference.supporting_excerpt.strip() in evidence.content
+            and evidence.provenance in {"retrieved_observation", "human_review"}
+            for reference in claim.evidence_references
+        )
+        if not verified_reference or claim.evidence_category == "unverifiable":
+            values.append(0.0)
+        elif claim.evidence_category == "known_verified":
+            values.append(claim.evidence_confidence * 100.0)
+        else:
+            # An association with cited evidence has partial weight, but does
+            # not receive the same credit as a directly supported claim.
+            values.append(claim.evidence_confidence * 50.0)
     return sum(values) / len(values)
 
 
@@ -85,13 +108,28 @@ def compute_founder_score(record: FounderRecord, previous_value: float | None = 
     if record.entity_resolution_confidence is not None:
         evidence_signals.append(record.entity_resolution_confidence)
     if record.trust_claims:
-        verified_fraction = sum(1 for c in record.trust_claims if c.evidence_category != "unverifiable") / len(record.trust_claims)
+        evidence_by_id = {evidence.evidence_id: evidence for evidence in record.source_evidence}
+        verified_fraction = sum(
+            1 for claim in record.trust_claims
+            if not claim.contradiction_flag
+            and claim.evidence_category != "unverifiable"
+            and any(
+                (evidence := evidence_by_id.get(reference.evidence_id)) is not None
+                and reference.supporting_excerpt.strip()
+                and reference.supporting_excerpt.strip() in evidence.content
+                and evidence.provenance in {"retrieved_observation", "human_review"}
+                for reference in claim.evidence_references
+            )
+        ) / len(record.trust_claims)
         evidence_signals.append(verified_fraction)
     if build_applicable:
         evidence_signals.append(build_component / 100.0)
     confidence = sum(evidence_signals) / len(evidence_signals) if evidence_signals else 0.5
 
-    if record.founder_score.confidence_basis == "public_footprint_fallback":
+    if (
+        record.founder_score.confidence_basis == "public_footprint_fallback"
+        and record.build_evidence.tier != "human_verified"
+    ):
         confidence = min(confidence, 0.5)
 
     record.founder_score.value = round(value, 1)

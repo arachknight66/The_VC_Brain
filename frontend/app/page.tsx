@@ -1,6 +1,6 @@
 import { ArrowRight, CheckCircle2, LockKeyhole, Radar, ShieldCheck, Sparkles } from "lucide-react";
 import Link from "next/link";
-import VCWorkspace from "./vc-workspace";
+import ProductWorkspace from "./product-workspace";
 import { getAppUser } from "./app-auth";
 
 export const dynamic = "force-dynamic";
@@ -15,7 +15,9 @@ export default async function Page({
   const user = await getAppUser();
   const authError = (await searchParams)?.auth_error;
 
-  if (user) return <VCWorkspace currentUser={user} />;
+  if (user) {
+    return <ProductWorkspace currentUser={user} />;
+  }
 
   return (
     <main className="landing-shell">
@@ -60,25 +62,25 @@ export default async function Page({
             </Link>
             <span className="login-assurance">
               <LockKeyhole size={14} />
-              Approved firm accounts only
+              Google sign-in plus a team invitation
             </span>
           </div>
         </div>
 
         <div className="landing-preview" aria-label="Investment workflow preview">
           <div className="preview-toolbar">
-            <span>Priority queue</span>
-            <strong>Today</strong>
+            <span>Illustrative sample · not live research</span>
+            <strong>Demo only</strong>
           </div>
           <div className="preview-score">
-            <span>Founder fit</span>
+            <span>Example score</span>
             <strong>86</strong>
-            <small>High-confidence evidence</small>
+            <small>Synthetic sample · no decision value</small>
           </div>
           <div className="preview-list">
             <span>
               <Radar size={15} />
-              GitHub build signal verified
+              Public code artifact observed
             </span>
             <span>
               <ShieldCheck size={15} />

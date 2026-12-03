@@ -14,6 +14,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   Columns3,
+  Copy,
   Download,
   FileCheck2,
   FileText,
@@ -33,6 +34,7 @@ import {
   Sparkles,
   Target,
   TrendingUp,
+  UserPlus,
   Upload,
   Wifi,
   WifiOff,
@@ -67,6 +69,10 @@ type TrustClaim = {
   evidence_category: "known_verified" | "statistical_association" | "unverifiable";
   source: string | null;
   contradiction_flag: boolean;
+  evidence_confidence: number;
+  assessment_status: string;
+  source_status: string;
+  evidence_references: Array<{ evidence_id: string; supporting_excerpt: string }>;
 };
 
 type FounderRecord = {
@@ -80,12 +86,14 @@ type FounderRecord = {
   raw_inputs: Record<string, string | boolean | null | string[]>;
   founder_score: { value: number; trend: "improving" | "stable" | "declining"; confidence: number; confidence_basis: string | null; history: Array<{ timestamp: string; value: number; context: string }> };
   axis_scores: Record<string, { rating: string; score: number; trend: string; rationale: string }>;
-  build_evidence: { tier: string; signals_checked: string[]; evidence_log: Array<{ signal: string; found: boolean; detail: string; source_url: string | null }> };
+  build_evidence: { tier: string; signals_checked: string[]; evidence_log: Array<{ signal: string; found: boolean; detail: string; source_url: string | null; observation_status: string }> };
   trust_claims: TrustClaim[];
-  source_evidence: Array<{ source: string; title: string; url: string; content?: string; collected_at?: string; confidence: number }>;
+  source_evidence: Array<{ evidence_id: string; source: string; title: string; url: string; content?: string; collected_at?: string; confidence: number; provenance: string }>;
   memo: Record<string, unknown>;
   adversarial_view: Record<string, unknown>;
   timing: { elapsed_seconds: number | null; memo_ready_at: string | null; stage_timings: Record<string, number> };
+  assessment_status: string;
+  agent_statuses: Record<string, string>;
 };
 
 type DashboardSummary = {
@@ -171,14 +179,44 @@ function initials(value: string) {
 function getDecision(founder: FounderRecord) {
   const unresolved = founder.trust_claims.filter((claim) => claim.evidence_category !== "known_verified" || claim.contradiction_flag);
   if (founder.screened_out) return { label: "Pass", tone: "negative", confidence: "High", reason: founder.screened_out_reason || "Outside thesis" };
+  if (founder.assessment_status === "synthetic_demo") return { label: "Demo only", tone: "warning", confidence: "None", reason: "Synthetic sample, not a live assessment" };
+  if (founder.assessment_status !== "succeeded") return { label: "Hold", tone: "negative", confidence: "Low", reason: founder.assessment_status === "unavailable" ? "Model provider unavailable" : "Evaluation incomplete" };
   if (!founder.source_evidence.length || !founder.trust_claims.length) return { label: "Hold", tone: "negative", confidence: "Low", reason: "Evidence incomplete" };
   if (unresolved.length || founder.founder_score.confidence < 0.75) return { label: "Continue diligence", tone: "warning", confidence: "Medium", reason: `${unresolved.length} unresolved claims` };
   return { label: "Advance", tone: "positive", confidence: "High", reason: "Evidence gate satisfied" };
 }
 
+function safeExternalHref(url: string | null | undefined): string {
+  if (!url) return "#";
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === "http:" || parsed.protocol === "https:" ? parsed.toString() : "#";
+  } catch {
+    return "#";
+  }
+}
+
 function getSignalDimensions(signal: Signal) {
-  const evidenceBySource: Record<string, number> = { github: 82, linkedin: 74, devpost: 68, substack: 60, x: 45 };
-  const entity = signal.source === "github" ? 72 : signal.source === "linkedin" ? 78 : 58;
+  const evidenceBySource: Record<string, number> = {
+    github: 82,
+    arxiv: 86,
+    accelerator: 88,
+    linkedin: 74,
+    producthunt: 70,
+    devpost: 68,
+    substack: 60,
+    x: 45,
+  };
+  const entity =
+    signal.source === "accelerator"
+      ? 85
+      : signal.source === "linkedin"
+      ? 78
+      : signal.source === "arxiv"
+      ? 76
+      : signal.source === "github"
+      ? 72
+      : 58;
   return {
     relevance: Math.round(signal.score),
     entity,
@@ -280,9 +318,52 @@ function Sidebar({ view, onNavigate, open, onClose, inboxCount, diligenceCount, 
   </aside></>;
 }
 
-function Topbar({ view, onMenu, onQuickActions, online, syncStatus, user }: { view: View; onMenu: () => void; onQuickActions: () => void; online: boolean; syncStatus: SyncStatus; user: SessionUser }) {
+function InviteMember({ organizationId }: { organizationId: string }) {
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState("");
+  const [role, setRole] = useState<"member" | "viewer">("member");
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [copied, setCopied] = useState(false);
+  const create = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setInviteUrl("");
+    try {
+      const response = await fetch(`${API_BASE}/api/v1/invitations?organizationId=${encodeURIComponent(organizationId)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, role }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.detail || body.error || "Invitation could not be created.");
+      setInviteUrl(body.invite_url);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Invitation could not be created.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (!organizationId) return null;
+  return <div className="invite-control">
+    <button className="secondary-button invite-trigger" type="button" aria-expanded={open} onClick={() => { setOpen((value) => !value); setError(""); }}><UserPlus size={15} /><span>Invite teammate</span></button>
+    {open && <section className="invite-popover" aria-label="Invite a teammate">
+      <div className="invite-popover-heading"><div><strong>Bring your team in</strong><small>Invite by exact Google account email</small></div><button className="icon-button" type="button" aria-label="Close invitation panel" onClick={() => setOpen(false)}><X size={16} /></button></div>
+      {!inviteUrl ? <form onSubmit={create}>
+        <label>Email address<input type="email" autoComplete="email" required maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)} placeholder="partner@fund.com" /></label>
+        <label>Workspace role<select value={role} onChange={(event) => setRole(event.target.value as "member" | "viewer")}><option value="member">Member · research and collaborate</option><option value="viewer">Viewer · read only</option></select></label>
+        {error && <p className="invite-popover-error" role="alert">{error}</p>}
+        <button className="primary-button" type="submit" disabled={busy}>{busy ? "Creating invite…" : "Create invitation link"}</button>
+      </form> : <div className="invite-link-result" role="status"><p>Share this one-time link with <strong>{email}</strong>. It expires in seven days.</p><label>Invitation link<input readOnly value={inviteUrl} onFocus={(event) => event.currentTarget.select()} /></label><button className="secondary-button" type="button" onClick={async () => { try { await navigator.clipboard.writeText(inviteUrl); setCopied(true); } catch { setError("Copy is unavailable here. Select the invitation link and copy it manually."); } }}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy link"}</button>{error && <p className="invite-popover-error" role="alert">{error}</p>}</div>}
+    </section>}
+  </div>;
+}
+
+function Topbar({ view, onMenu, onQuickActions, online, syncStatus, user, organizationId }: { view: View; onMenu: () => void; onQuickActions: () => void; online: boolean; syncStatus: SyncStatus; user: SessionUser; organizationId: string }) {
   const syncLabel = !online ? "Offline" : syncStatus === "saving" ? "Saving…" : syncStatus === "conflict" ? "Updated elsewhere" : syncStatus === "error" ? "Sync failed" : syncStatus === "loading" ? "Connecting…" : "Shared workspace saved";
-  return <header className="topbar"><div className="topbar-title"><button className="icon-button menu-button" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button><span>{viewTitles[view]}</span></div><button className="command-search" onClick={onQuickActions} aria-keyshortcuts="Control+K Meta+K"><Search size={15} /><span>Quick actions</span><kbd>⌘ K</kbd></button><div className="top-actions"><span className={`connection-state ${online && !["error", "conflict"].includes(syncStatus) ? "online" : "offline"}`} title={syncLabel}>{syncStatus === "saving" || syncStatus === "loading" ? <RefreshCw className="spin" size={14} /> : online ? <Wifi size={14} /> : <WifiOff size={14} />}<span>{syncLabel}</span></span><span className="avatar blue small" title={user.email}>{initials(user.displayName)}</span></div></header>;
+  return <header className="topbar"><div className="topbar-title"><button className="icon-button menu-button" onClick={onMenu} aria-label="Open navigation"><Menu size={20} /></button><span>{viewTitles[view]}</span></div><button className="command-search" onClick={onQuickActions} aria-keyshortcuts="Control+K Meta+K"><Search size={15} /><span>Quick actions</span><kbd>⌘ K</kbd></button><div className="top-actions">{user.role === "admin" && <InviteMember organizationId={organizationId} />}<span className={`connection-state ${online && !["error", "conflict"].includes(syncStatus) ? "online" : "offline"}`} title={syncLabel}>{syncStatus === "saving" || syncStatus === "loading" ? <RefreshCw className="spin" size={14} /> : online ? <Wifi size={14} /> : <WifiOff size={14} />}<span>{syncLabel}</span></span><span className="avatar blue small" title={user.email}>{initials(user.displayName)}</span></div></header>;
 }
 
 function LoadingWorkspace() {
@@ -325,13 +406,14 @@ function SignalInbox({ persistedSignals, onDataChanged, onIntake, notify }: { pe
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
-  const scannerSources = ["github", "x", "substack", "devpost", "linkedin"];
+  const [intakeSignal, setIntakeSignal] = useState<Signal | null>(null);
+  const scannerSources = ["github", "arxiv", "producthunt", "accelerator", "x", "substack", "devpost", "linkedin"];
 
   const runPreview = async () => {
     if (!query.trim() || !sources.length) return setMessage("Enter a query and select at least one source.");
     setLoading(true); setMessage("");
     try {
-      const response = await fetch(`${API_BASE}/scanners/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, sources, max_results: 8, persist: false }) });
+      const response = await fetch(`${API_BASE}/api/v1/scanners/run`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ query, sources, max_results: 8, persist: false }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail ?? "Scanner preview failed.");
       setPreview(data.signals ?? []); setAccepted(new Set()); setDismissed(new Set());
@@ -342,10 +424,10 @@ function SignalInbox({ persistedSignals, onDataChanged, onIntake, notify }: { pe
   const commitReview = async () => {
     setSaving(true);
     try {
-      const response = await fetch(`${API_BASE}/signals/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ signals: preview, accepted_ids: [...accepted] }) });
+      const response = await fetch(`${API_BASE}/api/v1/signals/review`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ signals: preview, accepted_ids: [...accepted], dismissed_ids: [...dismissed] }) });
       const data = await response.json();
       if (!response.ok) throw new Error(data.detail ?? "Could not save reviewed signals.");
-      setMessage(`${data.accepted} accepted; ${data.dismissed} dismissed. Only accepted signals were persisted.`);
+      setMessage(`${data.accepted} accepted; ${data.dismissed} dismissed. Review attribution was recorded.`);
       setPreview([]); setAccepted(new Set()); setDismissed(new Set()); onDataChanged();
       notify(`${data.accepted} signals added to institutional research.`);
     } catch (error) {
@@ -364,7 +446,8 @@ function SignalInbox({ persistedSignals, onDataChanged, onIntake, notify }: { pe
     <section className="workflow-hero"><div><span className="section-kicker"><Inbox size={14} /> Research inbox</span><h1>Review signals before they enter the system.</h1><p>Preview public-source matches, inspect the scoring dimensions, then accept only evidence worth retaining.</p></div><button className="secondary-button" onClick={onIntake}><Upload size={15} /> Pitch intake</button></section>
     <article className="panel workflow-panel" aria-busy={loading}><span className="field-label">Thesis, founder, or company query</span><div className="scanner-query"><label><Search size={18} /><input value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") runPreview(); }} aria-label="Signal search query" /></label><button className="primary-button" disabled={loading || saving} onClick={runPreview}>{loading ? <><RefreshCw className="spin" size={15} /> Scanning…</> : <>Preview results <ArrowRight size={15} /></>}</button></div><div className="source-selector" aria-label="Scanner sources">{scannerSources.map((source) => <button key={source} aria-pressed={sources.includes(source)} className={sources.includes(source) ? "selected" : ""} onClick={() => setSources((current) => current.includes(source) ? current.filter((item) => item !== source) : [...current, source])}>{labelize(source)}{sources.includes(source) && <Check size={13} />}</button>)}</div>{message && <p className="workflow-message" role="status">{message}</p>}</article>
     <div className="review-toolbar"><div><strong>{preview.length ? `${preview.length} preview results` : `${persistedSignals.length} persisted signals`}</strong><span>{preview.length ? `${accepted.size} accepted · ${dismissed.size} dismissed · ${preview.length - accepted.size - dismissed.size} remaining` : "Run a query to create a review batch"}</span></div>{preview.length > 0 && <button className="primary-button" disabled={accepted.size + dismissed.size !== preview.length || saving} onClick={commitReview}>{saving ? <><RefreshCw className="spin" size={15} /> Saving…</> : <>Complete review <CheckCircle2 size={15} /></>}</button>}</div>
-    <section className="signal-review-list">{preview.map((signal) => { const dimensions = getSignalDimensions(signal); const outcome = accepted.has(signal.signal_id) ? "accepted" : dismissed.has(signal.signal_id) ? "dismissed" : "pending"; return <article className={`panel signal-review-row ${outcome}`} key={signal.signal_id}><div className="signal-review-main"><span className="source-mark"><Globe2 size={16} /></span><div><span className="source-label">{labelize(signal.source)} · Observed {formatDate(signal.observed_at)}</span><h2>{signal.title}</h2><p>{signal.summary || "No extractable public summary."}</p><a href={signal.source_url} target="_blank" rel="noreferrer">Inspect source <ArrowRight size={13} /></a></div></div><div className="dimension-grid">{Object.entries(dimensions).map(([label, value]) => <div key={label}><span>{labelize(label)}</span><strong>{value}</strong><i><b style={{ width: `${value}%` }} /></i></div>)}</div><div className="review-actions"><button className={outcome === "accepted" ? "selected accept" : "accept"} onClick={() => setReview(signal.signal_id, "accept")}><Check size={15} /> Accept</button><button className={outcome === "dismissed" ? "selected dismiss" : "dismiss"} onClick={() => setReview(signal.signal_id, "dismiss")}><X size={15} /> Dismiss</button></div></article>; })}</section>
+    <section className="signal-review-list">{preview.map((signal) => { const dimensions = getSignalDimensions(signal); const outcome = accepted.has(signal.signal_id) ? "accepted" : dismissed.has(signal.signal_id) ? "dismissed" : "pending"; return <article className={`panel signal-review-row ${outcome}`} key={signal.signal_id}><div className="signal-review-main"><span className="source-mark"><Globe2 size={16} /></span><div><span className="source-label">{labelize(signal.source)} · Observed {formatDate(signal.observed_at)}</span><h2>{signal.title}</h2><p>{signal.summary || "No extractable public summary."}</p><a href={safeExternalHref(signal.source_url)} target="_blank" rel="noreferrer">Inspect source <ArrowRight size={13} /></a></div></div><div className="dimension-grid">{Object.entries(dimensions).map(([label, value]) => <div key={label}><span>{labelize(label)}</span><strong>{value}</strong><i><b style={{ width: `${value}%` }} /></i></div>)}</div><div className="review-actions"><button className={outcome === "accepted" ? "selected accept" : "accept"} onClick={() => { setReview(signal.signal_id, "accept"); setIntakeSignal(signal); }}><Check size={15} /> Accept · create company</button><button className={outcome === "dismissed" ? "selected dismiss" : "dismiss"} onClick={() => setReview(signal.signal_id, "dismiss")}><X size={15} /> Dismiss</button></div></article>; })}</section>
+    {intakeSignal && accepted.has(intakeSignal.signal_id) && <div className="dialog-backdrop" role="presentation"><section className="panel" role="dialog" aria-modal="true" aria-label="Create company from signal" style={{ maxWidth: 620, margin: "10vh auto", padding: 28 }}><h2>Enter diligence details for {intakeSignal.title}</h2><p>A sourcing signal does not establish a company record. Enter the required information in Pitch Intake before creating one.</p><button className="primary-button" onClick={() => { setIntakeSignal(null); onIntake(); }}>Continue to Pitch Intake <ArrowRight size={15} /></button><button className="secondary-button" onClick={() => setIntakeSignal(null)}>Close</button></section></div>}
   </div>;
 }
 
@@ -399,7 +482,7 @@ function Pipeline({ founders, workflow, updateCompany, saveView, onOpen, onCompa
     <article className="panel table-controls"><label className="table-search"><Search size={16} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search company, founder, or sector" /></label><label className="select-control"><select aria-label="Saved pipeline views" defaultValue="" onChange={(event) => { applySavedView(event.target.value); event.currentTarget.value = ""; }}><option value="" disabled>Saved views</option>{workflow.savedViews.map((view) => <option value={view.id} key={view.id}>{view.name}</option>)}</select><ChevronDown size={14} /></label><button className="secondary-button compact" onClick={saveCurrentView}>Save view</button><label className="select-control"><select aria-label="Filter by stage" value={stage} onChange={(event) => setStage(event.target.value)}><option value="all">All stages</option>{PIPELINE_STAGES.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={14} /></label><label className="select-control"><select aria-label="Filter by sector" value={sector} onChange={(event) => setSector(event.target.value)}><option value="all">All sectors</option>{sectors.map((item) => <option key={item}>{item}</option>)}</select><ChevronDown size={14} /></label><label className="select-control"><select aria-label="Sort pipeline" value={sort} onChange={(event) => setSort(event.target.value)}><option value="score">Sort: score</option><option value="confidence">Sort: confidence</option></select><ChevronDown size={14} /></label>{(query || stage !== "all" || sector !== "all" || sort !== "score") && <button className="text-button clear-filters" onClick={clearFilters}><X size={14} /> Reset</button>}</article>
     <div className="table-result-summary" role="status">{rows.length} of {founders.length} companies</div>
     {selected.size > 0 && <div className="bulk-bar"><strong>{selected.size} selected</strong><button onClick={() => { [...selected].forEach((id) => updateCompany(id, { owner: owners[0] })); notify(`${selected.size} companies assigned to you.`); }}>Assign to me</button><button onClick={() => { [...selected].forEach((id) => updateCompany(id, { stage: "Diligence" })); notify(`${selected.size} companies moved to diligence.`); }}>Move to diligence</button><button onClick={() => setSelected(new Set())}>Clear</button></div>}
-    <div className="panel pipeline-table-wrap"><table className="pipeline-table"><thead><tr><th><input type="checkbox" aria-label="Select all visible companies" checked={allVisibleSelected} onChange={toggleAllVisible} /></th><th>Company</th><th>Stage</th><th>Recommendation</th><th>Evidence</th><th>Owner</th><th>Score</th><th>Updated</th><th /></tr></thead><tbody>{rows.map((founder) => { const company = workflow.companies[founder.founder_id] ?? defaultWorkflow(founder); const decision = getDecision(founder); return <tr key={founder.founder_id}><td><input type="checkbox" aria-label={`Select ${founder.company_name}`} checked={selected.has(founder.founder_id)} onChange={() => toggle(founder.founder_id)} /></td><td><button className="company-cell" onClick={() => onOpen(founder.founder_id)}><Avatar founder={founder} small /><span><strong>{founder.company_name}</strong><small>{founder.name} · {labelize(String(founder.raw_inputs.sector || "Unclassified"))}</small></span></button></td><td><select aria-label={`Stage for ${founder.company_name}`} value={company.stage} onChange={(event) => updateCompany(founder.founder_id, { stage: event.target.value as PipelineStage })}>{PIPELINE_STAGES.map((item) => <option key={item}>{item}</option>)}</select></td><td><span className={`decision-chip ${decision.tone}`}>{decision.label}</span><small>{decision.reason}</small></td><td><strong>{founder.source_evidence.length + founder.trust_claims.length}</strong><small>{founder.source_evidence.length} sources · {founder.trust_claims.length} claims</small></td><td><select aria-label={`Owner for ${founder.company_name}`} value={company.owner} onChange={(event) => updateCompany(founder.founder_id, { owner: event.target.value })}>{owners.map((owner) => <option key={owner}>{owner}</option>)}</select></td><td><strong>{Math.round(founder.founder_score.value)}</strong><small>{Math.round(founder.founder_score.confidence * 100)}% confidence</small></td><td>{formatDate(company.updatedAt)}</td><td><button className="icon-button" aria-label={`Open ${founder.company_name}`} onClick={() => onOpen(founder.founder_id)}><ArrowRight size={15} /></button></td></tr>; })}</tbody></table>{!rows.length && <div className="inline-empty">No companies match the current view. <button className="text-button" onClick={clearFilters}>Clear filters</button></div>}</div>
+    <div className="panel pipeline-table-wrap"><table className="pipeline-table"><thead><tr><th><input type="checkbox" aria-label="Select all visible companies" checked={allVisibleSelected} onChange={toggleAllVisible} /></th><th>Company</th><th>Stage</th><th>Recommendation</th><th>Evidence</th><th>Owner</th><th>Score</th><th>Updated</th><th /></tr></thead><tbody>{rows.map((founder) => { const company = workflow.companies[founder.founder_id] ?? defaultWorkflow(founder); const decision = getDecision(founder); return <tr key={founder.founder_id}><td><input type="checkbox" aria-label={`Select ${founder.company_name}`} checked={selected.has(founder.founder_id)} onChange={() => toggle(founder.founder_id)} /></td><td><button className="company-cell" onClick={() => onOpen(founder.founder_id)}><Avatar founder={founder} small /><span><strong>{founder.company_name}</strong><small>{founder.name} · {labelize(String(founder.raw_inputs.sector || "Unclassified"))}</small></span></button></td><td><select aria-label={`Stage for ${founder.company_name}`} value={company.stage} onChange={(event) => updateCompany(founder.founder_id, { stage: event.target.value as PipelineStage })}>{PIPELINE_STAGES.map((item) => <option key={item}>{item}</option>)}</select></td><td><span className={`decision-chip ${decision.tone}`}>{decision.label}</span><small>{decision.reason}</small></td><td><strong>{founder.source_evidence.length + founder.trust_claims.length}</strong><small>{founder.source_evidence.length} sources · {founder.trust_claims.length} claims</small></td><td><select aria-label={`Owner for ${founder.company_name}`} value={company.owner} onChange={(event) => updateCompany(founder.founder_id, { owner: event.target.value })}>{owners.map((owner) => <option key={owner}>{owner}</option>)}</select></td><td><strong>{founder.assessment_status === "succeeded" ? Math.round(founder.founder_score.value) : founder.assessment_status === "synthetic_demo" ? "DEMO" : "—"}</strong><small>{founder.assessment_status === "succeeded" ? `${Math.round(founder.founder_score.confidence * 100)}% confidence` : labelize(founder.assessment_status)}</small></td><td>{formatDate(company.updatedAt)}</td><td><button className="icon-button" aria-label={`Open ${founder.company_name}`} onClick={() => onOpen(founder.founder_id)}><ArrowRight size={15} /></button></td></tr>; })}</tbody></table>{!rows.length && <div className="inline-empty">No companies match the current view. <button className="text-button" onClick={clearFilters}>Clear filters</button></div>}</div>
   </div>;
 }
 
@@ -420,16 +503,17 @@ function CompanyWorkspace({ founder, workflow, onDiligence, onMemo, onOpenChat, 
 }
 
 function ScoreCard({ founder }: { founder: FounderRecord }) {
-  return <article className="panel scorecard-compact"><span className="section-kicker"><Bot size={14} /> Model provenance</span><strong>{Math.round(founder.founder_score.value)}</strong><span>Provisional Founder Score</span><small>{Math.round(founder.founder_score.confidence * 100)}% confidence · {labelize(founder.founder_score.confidence_basis)}</small><small>Evaluated {formatDate(founder.timing.memo_ready_at)} · Review by Arjun Kapoor</small></article>;
+  const score = founder.assessment_status === "succeeded" ? String(Math.round(founder.founder_score.value)) : founder.assessment_status === "synthetic_demo" ? "DEMO" : "—";
+  return <article className="panel scorecard-compact"><span className="section-kicker"><Bot size={14} /> Model provenance</span><strong>{score}</strong><span>{founder.assessment_status === "succeeded" ? "Provisional Founder Score" : founder.assessment_status === "synthetic_demo" ? "Synthetic sample · no recommendation" : "No composite score available"}</span><small>{founder.assessment_status === "succeeded" ? `${Math.round(founder.founder_score.confidence * 100)}% model confidence · ${labelize(founder.founder_score.confidence_basis)}` : labelize(founder.assessment_status)}</small><small>Evaluated {formatDate(founder.timing.memo_ready_at)}</small></article>;
 }
 
 function EvidenceLedger({ founder }: { founder: FounderRecord }) {
   const rows = [
-    ...founder.source_evidence.map((source) => ({ type: "Source", title: source.title, status: "Attached", source: source.source, confidence: source.confidence, url: source.url, detail: source.content || "Public evidence record" })),
-    ...founder.build_evidence.evidence_log.map((item) => ({ type: "Build check", title: item.signal, status: item.found ? "Verified" : "Not found", source: "Build evidence agent", confidence: item.found ? 0.9 : 0.4, url: item.source_url || "", detail: item.detail })),
-    ...founder.trust_claims.map((claim) => ({ type: "Claim", title: claim.claim_text, status: claim.contradiction_flag ? "Contradicted" : labelize(claim.evidence_category), source: claim.source || "No citation", confidence: claim.confidence, url: "", detail: "Extracted from the investment record" })),
+    ...founder.source_evidence.map((source) => ({ type: "Source", title: source.title, status: source.provenance === "founder_assertion" ? "Founder assertion" : "Retrieved", source: source.source, confidence: source.confidence, evidenceConfidence: null as number | null, url: source.url, detail: source.content || "Public evidence record" })),
+    ...founder.build_evidence.evidence_log.map((item) => ({ type: "Build check", title: item.signal, status: item.observation_status === "observed" ? "Observed" : item.observation_status === "unavailable" ? "Unavailable" : item.observation_status === "founder_assertion" ? "Founder assertion" : item.observation_status === "blocked" ? "Blocked" : item.observation_status === "synthetic_demo" ? "Demo only" : "Not observed", source: "Build evidence agent", confidence: null as number | null, evidenceConfidence: null as number | null, url: item.source_url || "", detail: item.detail })),
+    ...founder.trust_claims.map((claim) => ({ type: "Claim", title: claim.claim_text, status: claim.assessment_status === "unavailable" ? "Assessment unavailable" : claim.contradiction_flag ? "Contradicted" : labelize(claim.evidence_category), source: claim.source || "No citation", confidence: claim.confidence, evidenceConfidence: claim.evidence_confidence, url: "", detail: claim.evidence_references.map((reference) => reference.supporting_excerpt).join(" · ") || "No stored supporting excerpt" })),
   ];
-  return <section className="panel evidence-ledger"><div className="panel-heading"><div><h2>Evidence ledger</h2><p>Every claim and conclusion retains its provenance.</p></div><span className="status-pill">{rows.length} records</span></div><table><thead><tr><th>Record</th><th>Type</th><th>Status</th><th>Provenance</th><th>Confidence</th></tr></thead><tbody>{rows.map((row, index) => <tr key={`${row.type}-${index}`}><td><strong>{row.title}</strong><small>{row.detail}</small></td><td>{row.type}</td><td><span className={`evidence-status ${row.status === "Contradicted" || row.status === "Not found" ? "negative" : ""}`}>{row.status}</span></td><td>{row.url ? <a href={row.url} target="_blank" rel="noreferrer">{labelize(row.source)} <ArrowRight size={12} /></a> : row.source}</td><td>{Math.round(row.confidence * 100)}%</td></tr>)}</tbody></table>{!rows.length && <div className="inline-empty">No evidence records are attached.</div>}</section>;
+  return <section className="panel evidence-ledger"><div className="panel-heading"><div><h2>Evidence ledger</h2><p>Model confidence and source relevance are shown separately. Build findings describe observations, not product quality.</p></div><span className="status-pill">{rows.length} records</span></div><table><thead><tr><th>Record</th><th>Type</th><th>Status</th><th>Provenance</th><th>Model / source</th></tr></thead><tbody>{rows.map((row, index) => <tr key={`${row.type}-${index}`}><td><strong>{row.title}</strong><small>{row.detail}</small></td><td>{row.type}</td><td><span className={`evidence-status ${["Contradicted", "Not observed", "Unavailable", "Blocked", "Assessment unavailable"].includes(row.status) ? "negative" : ""}`}>{row.status}</span></td><td>{row.url && safeExternalHref(row.url) !== "#" ? <a href={safeExternalHref(row.url)} target="_blank" rel="noreferrer">{labelize(row.source)} <ArrowRight size={12} /></a> : row.source}</td><td>{row.confidence === null ? "—" : `${Math.round(row.confidence * 100)}% model`}{row.evidenceConfidence !== null && row.evidenceConfidence !== undefined ? ` · ${Math.round(row.evidenceConfidence * 100)}% source relevance` : ""}</td></tr>)}</tbody></table>{!rows.length && <div className="inline-empty">No evidence records are attached.</div>}</section>;
 }
 
 function DiligenceWorkspace({ founder, workflow, reviewClaim, addTask, updateTask, onMemo }: { founder: FounderRecord | null; workflow: WorkspaceState; reviewClaim: (founderId: string, claimIndex: number, status: ClaimReviewStatus) => void; addTask: (founderId: string) => void; updateTask: (id: string, status: DiligenceTask["status"]) => void; onMemo: () => void }) {
@@ -437,7 +521,7 @@ function DiligenceWorkspace({ founder, workflow, reviewClaim, addTask, updateTas
   const tasks = workflow.tasks.filter((task) => task.founderId === founder.founder_id);
   const audit = workflow.audit.filter((event) => event.founderId === founder.founder_id).slice(0, 8);
   return <div className="view"><section className="workflow-hero"><div><span className="section-kicker"><ShieldCheck size={14} /> {founder.company_name}</span><h1>Resolve the evidence that changes the decision.</h1><p>Approve, dispute, or request evidence for every material claim. Every action is recorded.</p></div><div className="hero-actions"><button className="secondary-button" onClick={() => addTask(founder.founder_id)}><Plus size={15} /> Add diligence task</button><button className="primary-button" onClick={onMemo}><FileText size={15} /> Open memo</button></div></section>
-    <div className="diligence-workspace-grid"><section className="claims-review"><div className="section-heading"><div><h2>Claim review</h2><p>{founder.trust_claims.length} extracted claims · model outputs require reviewer action</p></div></div>{founder.trust_claims.map((claim, index) => { const review = workflow.claimReviews[`${founder.founder_id}:${index}`] ?? { status: "unreviewed", reviewer: "", updatedAt: "", note: "" }; return <article className="panel claim-review-card" key={`${claim.claim_text}-${index}`}><div className="claim-review-head"><span className="claim-index">{String(index + 1).padStart(2, "0")}</span><div><h3>{claim.claim_text}</h3><p>{claim.source || "No source citation"} · {Math.round(claim.confidence * 100)}% model confidence</p></div><span className={`review-state ${review.status}`}>{labelize(review.status)}</span></div><div className="claim-review-meta"><span>{labelize(claim.evidence_category)}</span><span>{claim.contradiction_flag ? "Contradiction detected" : "No contradiction flag"}</span><span>{review.updatedAt ? `${review.reviewer} · ${formatDate(review.updatedAt)}` : "Awaiting reviewer"}</span></div><div className="claim-review-actions"><button onClick={() => reviewClaim(founder.founder_id, index, "approved")}><Check size={14} /> Approve</button><button onClick={() => reviewClaim(founder.founder_id, index, "disputed")}><X size={14} /> Dispute</button><button onClick={() => reviewClaim(founder.founder_id, index, "evidence_requested")}><Search size={14} /> Request evidence</button></div></article>; })}{!founder.trust_claims.length && <div className="empty-state blocking"><AlertTriangle size={24} /><strong>Claim extraction incomplete</strong><p>No reviewable claims were produced. Create a manual diligence task or re-run intake.</p></div>}</section>
+    <div className="diligence-workspace-grid"><section className="claims-review"><div className="section-heading"><div><h2>Claim review</h2><p>{founder.trust_claims.length} extracted claims · model outputs require reviewer action</p></div></div>{founder.trust_claims.map((claim, index) => { const review = workflow.claimReviews[`${founder.founder_id}:${index}`] ?? { status: "unreviewed", reviewer: "", updatedAt: "", note: "" }; return <article className="panel claim-review-card" key={`${claim.claim_text}-${index}`}><div className="claim-review-head"><span className="claim-index">{String(index + 1).padStart(2, "0")}</span><div><h3>{claim.claim_text}</h3><p>{claim.source || "No source citation"} · {Math.round(claim.confidence * 100)}% model confidence · {Math.round(claim.evidence_confidence * 100)}% source relevance</p></div><span className={`review-state ${review.status}`}>{labelize(review.status)}</span></div><div className="claim-review-meta"><span>{labelize(claim.evidence_category)}</span><span>{claim.contradiction_flag ? "Contradiction detected" : "No contradiction flag"}</span><span>{review.updatedAt ? `${review.reviewer} · ${formatDate(review.updatedAt)}` : "Awaiting reviewer"}</span></div><div className="claim-review-actions"><button onClick={() => reviewClaim(founder.founder_id, index, "approved")}><Check size={14} /> Approve</button><button onClick={() => reviewClaim(founder.founder_id, index, "disputed")}><X size={14} /> Dispute</button><button onClick={() => reviewClaim(founder.founder_id, index, "evidence_requested")}><Search size={14} /> Request evidence</button></div></article>; })}{!founder.trust_claims.length && <div className="empty-state blocking"><AlertTriangle size={24} /><strong>Claim extraction incomplete</strong><p>No reviewable claims were produced. Create a manual diligence task or re-run intake.</p></div>}</section>
       <aside className="diligence-side"><article className="panel task-panel"><div className="panel-heading"><div><h2>Diligence tasks</h2><p>Owner, due date, and execution state</p></div></div>{tasks.map((task) => <div className="task-row" key={task.id}><span className={task.status}><ListChecks size={15} /></span><div><strong>{task.title}</strong><small>{task.owner} · due {formatDate(task.due)}</small></div><select value={task.status} onChange={(event) => updateTask(task.id, event.target.value as DiligenceTask["status"])}><option value="open">Open</option><option value="in_progress">In progress</option><option value="done">Done</option></select></div>)}{!tasks.length && <div className="inline-empty">No diligence tasks yet.</div>}</article><article className="panel audit-panel"><div className="panel-heading"><div><h2>Audit trail</h2><p>Human and model actions</p></div></div>{audit.map((event) => <div key={event.id}><span><Activity size={14} /></span><p><strong>{event.actor}</strong> {event.action}<small>{formatDate(event.timestamp)} · model provenance retained</small></p></div>)}{!audit.length && <div className="inline-empty">Reviewer actions will appear here.</div>}</article></aside></div>
   </div>;
 }
@@ -511,13 +595,13 @@ function Portfolio({ founders, workflow, onOpen, updateRules }: { founders: Foun
 function ResearchLibrary({ founders, signals, workflow }: { founders: FounderRecord[]; signals: Signal[]; workflow: WorkspaceState }) {
   const sources = founders.flatMap((founder) => founder.source_evidence.map((source) => ({ ...source, company: founder.company_name })));
   const decisions = Object.entries(workflow.icDecisions).map(([founderId, decision]) => ({ decision, founder: founders.find((founder) => founder.founder_id === founderId) })).filter((item): item is { decision: ICDecision; founder: FounderRecord } => Boolean(item.founder)).sort((a, b) => new Date(b.decision.decidedAt).getTime() - new Date(a.decision.decidedAt).getTime());
-  return <div className="view"><section className="workflow-hero"><div><span className="section-kicker"><BookOpen size={14} /> Research library</span><h1>Institutional evidence, with provenance.</h1><p>Accepted evidence, reviewed signals, and prior decisions remain connected.</p></div></section><section className="research-grid"><article className="panel"><div className="panel-heading"><div><h2>Accepted source evidence</h2><p>Attached to company decision records</p></div><span className="status-pill">{sources.length}</span></div>{sources.slice(0, 12).map((source, index) => <a className="research-row" href={source.url} target="_blank" rel="noreferrer" key={`${source.url}-${index}`}><Globe2 size={15} /><span><strong>{source.title}</strong><small>{source.company} · {labelize(source.source)} · {Math.round(source.confidence * 100)}% confidence</small></span><ArrowRight size={14} /></a>)}{!sources.length && <div className="inline-empty">No source evidence has been accepted.</div>}</article><article className="panel"><div className="panel-heading"><div><h2>Reviewed sourcing signals</h2><p>Persisted after inbox review</p></div><span className="status-pill">{signals.length}</span></div>{signals.slice(0, 12).map((signal) => <a className="research-row" href={signal.source_url} target="_blank" rel="noreferrer" key={signal.signal_id}><Zap size={15} /><span><strong>{signal.title}</strong><small>{labelize(signal.source)} · observed {formatDate(signal.observed_at)}</small></span><ArrowRight size={14} /></a>)}</article><article className="panel decision-memory"><div className="panel-heading"><div><h2>Decision memory</h2><p>Final IC rationale and preserved dissent</p></div><span className="status-pill">{decisions.length}</span></div>{decisions.map(({ founder, decision }) => <div className="memory-row" key={founder.founder_id}><span className={`memory-outcome ${decision.outcome}`}>{labelize(decision.outcome)}</span><div><strong>{founder.company_name}</strong><p>{decision.rationale}</p>{decision.dissent && <small>Dissent: {decision.dissent}</small>}<small>{decision.decidedBy} · {formatDate(decision.decidedAt)}</small></div></div>)}{!decisions.length && <div className="inline-empty">Committed IC decisions will become searchable institutional memory.</div>}</article></section></div>;
+  return <div className="view"><section className="workflow-hero"><div><span className="section-kicker"><BookOpen size={14} /> Research library</span><h1>Institutional evidence, with provenance.</h1><p>Accepted evidence, reviewed signals, and prior decisions remain connected.</p></div></section><section className="research-grid"><article className="panel"><div className="panel-heading"><div><h2>Accepted source evidence</h2><p>Attached to company decision records</p></div><span className="status-pill">{sources.length}</span></div>{sources.slice(0, 12).map((source, index) => <a className="research-row" href={safeExternalHref(source.url)} target="_blank" rel="noreferrer" key={`${source.url}-${index}`}><Globe2 size={15} /><span><strong>{source.title}</strong><small>{source.company} · {labelize(source.source)} · {Math.round(source.confidence * 100)}% confidence</small></span><ArrowRight size={14} /></a>)}{!sources.length && <div className="inline-empty">No source evidence has been accepted.</div>}</article><article className="panel"><div className="panel-heading"><div><h2>Reviewed sourcing signals</h2><p>Persisted after inbox review</p></div><span className="status-pill">{signals.length}</span></div>{signals.slice(0, 12).map((signal) => <a className="research-row" href={safeExternalHref(signal.source_url)} target="_blank" rel="noreferrer" key={signal.signal_id}><Zap size={15} /><span><strong>{signal.title}</strong><small>{labelize(signal.source)} · observed {formatDate(signal.observed_at)}</small></span><ArrowRight size={14} /></a>)}</article><article className="panel decision-memory"><div className="panel-heading"><div><h2>Decision memory</h2><p>Final IC rationale and preserved dissent</p></div><span className="status-pill">{decisions.length}</span></div>{decisions.map(({ founder, decision }) => <div className="memory-row" key={founder.founder_id}><span className={`memory-outcome ${decision.outcome}`}>{labelize(decision.outcome)}</span><div><strong>{founder.company_name}</strong><p>{decision.rationale}</p>{decision.dissent && <small>Dissent: {decision.dissent}</small>}<small>{decision.decidedBy} · {formatDate(decision.decidedAt)}</small></div></div>)}{!decisions.length && <div className="inline-empty">Committed IC decisions will become searchable institutional memory.</div>}</article></section></div>;
 }
 
 function PitchIntake({ onCreated }: { onCreated: (id: string) => void }) {
   const [file, setFile] = useState<File | null>(null); const [message, setMessage] = useState(""); const [loading, setLoading] = useState(false);
-  const submit = async (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!file) return setMessage("Choose a pitch file."); const form = new FormData(event.currentTarget); form.set("pitch", file); setLoading(true); try { const response = await fetch(`${API_BASE}/founders/inbound/upload`, { method: "POST", body: form }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Pitch processing failed."); onCreated(data.founder_id); } catch (error) { setMessage(error instanceof Error ? error.message : "Pitch intake unavailable."); } finally { setLoading(false); } };
-  return <div className="view workflow-view"><section className="workflow-hero"><div><span className="section-kicker"><Upload size={14} /> Inbound activation</span><h1>Review extraction before diligence.</h1><p>Create the company record, then inspect evidence and claims in the company workspace.</p></div></section><form className="panel intake-form" onSubmit={submit}><div className="form-grid"><label><span>Founder name</span><input name="name" required /></label><label><span>Company name</span><input name="company_name" required /></label><label><span>LinkedIn profile</span><input name="linkedin_url" type="url" /></label><label><span>GitHub handle</span><input name="github_handle" /></label><label><span>Sector</span><input name="sector" /></label><label><span>Stage</span><input name="stage" /></label><label className="full-field"><span>Geography</span><input name="geography" /></label></div><label className={`upload-zone ${file ? "has-file" : ""}`}><Upload size={24} /><strong>{file?.name || "Choose pitch deck"}</strong><span>PDF, TXT, or Markdown · maximum 10 MB</span><input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label><button type="submit" className="primary-button wide intake-submit" disabled={loading}>{loading ? "Analyzing…" : "Upload and analyze"} <ArrowRight size={15} /></button>{message && <p className="workflow-message">{message}</p>}</form></div>;
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => { event.preventDefault(); if (!file) return setMessage("Choose a pitch file."); const form = new FormData(event.currentTarget); form.set("pitch", file); form.set("has_funding_history", String(form.get("has_funding_history") === "on")); form.set("has_accelerator_history", String(form.get("has_accelerator_history") === "on")); setLoading(true); try { const response = await fetch(`${API_BASE}/founders/inbound/upload`, { method: "POST", body: form }); const data = await response.json(); if (!response.ok) throw new Error(data.detail || "Pitch processing failed."); onCreated(data.founder_id); } catch (error) { setMessage(error instanceof Error ? error.message : "Pitch intake unavailable."); } finally { setLoading(false); } };
+  return <div className="view workflow-view"><section className="workflow-hero"><div><span className="section-kicker"><Upload size={14} /> Inbound activation</span><h1>Review extraction before diligence.</h1><p>Create the company record, then inspect evidence and claims in the company workspace.</p></div></section><form className="panel intake-form" onSubmit={submit}><div className="form-grid"><label><span>Founder name</span><input name="name" required /></label><label><span>Company name</span><input name="company_name" required /></label><label><span>LinkedIn profile</span><input name="linkedin_url" type="url" /></label><label><span>GitHub handle</span><input name="github_handle" /></label><label><span>Sector</span><input name="sector" /></label><label><span>Stage</span><input name="stage" /></label><label><span>Geography</span><input name="geography" /></label><label><span>Hackathon built at (optional)</span><input name="claimed_hackathon" placeholder="e.g. TreeHacks 2025" /></label><label><span>Live demo URL (optional)</span><input name="claimed_demo_url" type="url" placeholder="https://..." /></label><label><span>Twitter / X handle (optional)</span><input name="twitter_handle" /></label><label className="full-field"><span>Blog / Substack URL (optional)</span><input name="blog_url" type="url" /></label><label className="rule-toggle"><input name="has_funding_history" type="checkbox" /><span><strong>Prior outside funding</strong></span></label><label className="rule-toggle"><input name="has_accelerator_history" type="checkbox" /><span><strong>Accelerator alumni</strong></span></label></div><label className={`upload-zone ${file ? "has-file" : ""}`}><Upload size={24} /><strong>{file?.name || "Choose pitch deck"}</strong><span>PDF, TXT, or Markdown · maximum 10 MB</span><input type="file" accept=".pdf,.txt,.md,application/pdf,text/plain,text/markdown" onChange={(event) => setFile(event.target.files?.[0] ?? null)} /></label><button type="submit" className="primary-button wide intake-submit" disabled={loading}>{loading ? "Analyzing…" : "Upload and analyze"} <ArrowRight size={15} /></button>{message && <p className="workflow-message">{message}</p>}</form></div>;
 }
 
 function Empty({ title, detail }: { title: string; detail: string }) {
@@ -647,6 +731,8 @@ export default function VCWorkspace({ currentUser }: { currentUser: AppUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [workspaceError, setWorkspaceError] = useState("");
+  const [selectedOrganizationId, setSelectedOrganizationId] = useState("");
+  const [organizationChoices, setOrganizationChoices] = useState<Array<{ id: string; name: string }>>([]);
   const [refresh, setRefresh] = useState(0);
   const [workspaceRefresh, setWorkspaceRefresh] = useState(0);
   const [online, setOnline] = useState(true);
@@ -681,9 +767,25 @@ export default function VCWorkspace({ currentUser }: { currentUser: AppUser }) {
   useEffect(() => { const state = routeState(); queueMicrotask(() => { setView(state.view); setSelectedFounderId(state.founderId); setCompareIds(state.compareIds); }); const pop = () => { const next = routeState(); setView(next.view); setSelectedFounderId(next.founderId); setCompareIds(next.compareIds); }; window.addEventListener("popstate", pop); return () => window.removeEventListener("popstate", pop); }, []);
   useEffect(() => {
     const controller = new AbortController();
-    fetch("/api/workspace", { signal: controller.signal }).then(async (response) => {
+    const workspaceUrl = selectedOrganizationId
+      ? `/api/workspace?organizationId=${encodeURIComponent(selectedOrganizationId)}`
+      : "/api/workspace";
+    fetch(workspaceUrl, { signal: controller.signal }).then(async (response) => {
       const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Shared workspace unavailable");
+      if (response.status === 409 && data.error === "organization_required") {
+        setOrganizationChoices(data.organizations ?? []);
+        setWorkspaceError("");
+        return;
+      }
+      if (!response.ok) {
+        if (data.error === "no_membership" || data.error === "membership_not_found") {
+          setOrganizationChoices([]);
+          setSelectedOrganizationId("");
+        }
+        throw new Error(data.error || "Shared workspace unavailable");
+      }
+      setOrganizationChoices(data.organizations ?? []);
+      setSelectedOrganizationId(data.organization.id);
       const serverWorkspace = normalizeWorkspace(data.workspace);
       let legacyWorkspace: WorkspaceState | null = null;
       try {
@@ -706,7 +808,7 @@ export default function VCWorkspace({ currentUser }: { currentUser: AppUser }) {
       }
     });
     return () => controller.abort();
-  }, [workspaceRefresh]);
+  }, [workspaceRefresh, selectedOrganizationId]);
   useEffect(() => {
     if (!workspaceReady.current) return;
     const serialized = JSON.stringify(workspace);
@@ -739,7 +841,7 @@ export default function VCWorkspace({ currentUser }: { currentUser: AppUser }) {
     }, 700);
     return () => window.clearTimeout(timeout);
   }, [workspace]);
-  useEffect(() => { const controller = new AbortController(); Promise.all([fetch(`${API_BASE}/founders`, { signal: controller.signal }), fetch(`${API_BASE}/signals?limit=50`, { signal: controller.signal }), fetch(`${API_BASE}/dashboard/summary`, { signal: controller.signal })]).then(async ([founderResponse, signalResponse, summaryResponse]) => { if (!founderResponse.ok || !signalResponse.ok || !summaryResponse.ok) throw new Error("The VC Brain API returned an error."); const founderData: FounderRecord[] = await founderResponse.json(); const signalData = await signalResponse.json(); setFounders(founderData); setSignals(signalData.signals ?? []); setSummary(await summaryResponse.json()); setWorkspace((current) => ({ ...current, companies: { ...Object.fromEntries(founderData.map((founder) => [founder.founder_id, defaultWorkflow(founder)])), ...current.companies }, memos: { ...Object.fromEntries(founderData.map((founder) => [founder.founder_id, { status: "draft", version: 1, reviewer: "Unassigned", updatedAt: founder.timing.memo_ready_at || new Date().toISOString(), note: "" }])), ...current.memos } })); setSelectedFounderId((current) => current || founderData[0]?.founder_id || null); setError(""); }).catch((reason) => { if (reason.name !== "AbortError") setError(`${reason.message} The authenticated analysis service is unavailable.`); }).finally(() => setLoading(false)); return () => controller.abort(); }, [refresh]);
+  useEffect(() => { const controller = new AbortController(); Promise.all([fetch(`${API_BASE}/founders`, { signal: controller.signal }), fetch(`${API_BASE}/api/v1/signals?limit=50`, { signal: controller.signal }), fetch(`${API_BASE}/dashboard/summary`, { signal: controller.signal })]).then(async ([founderResponse, signalResponse, summaryResponse]) => { if (!founderResponse.ok || !signalResponse.ok || !summaryResponse.ok) throw new Error("The VC Brain API returned an error."); const founderData: FounderRecord[] = await founderResponse.json(); const signalData = await signalResponse.json(); setFounders(founderData); setSignals(signalData.signals ?? []); setSummary(await summaryResponse.json()); setWorkspace((current) => ({ ...current, companies: { ...Object.fromEntries(founderData.map((founder) => [founder.founder_id, defaultWorkflow(founder)])), ...current.companies }, memos: { ...Object.fromEntries(founderData.map((founder) => [founder.founder_id, { status: "draft", version: 1, reviewer: "Unassigned", updatedAt: founder.timing.memo_ready_at || new Date().toISOString(), note: "" }])), ...current.memos } })); setSelectedFounderId((current) => current || founderData[0]?.founder_id || null); setError(""); }).catch((reason) => { if (reason.name !== "AbortError") setError(`${reason.message} The authenticated analysis service is unavailable.`); }).finally(() => setLoading(false)); return () => controller.abort(); }, [refresh]);
   useEffect(() => { const handler = (event: KeyboardEvent) => { if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") { event.preventDefault(); setQuickOpen(true); } }; window.addEventListener("keydown", handler); return () => window.removeEventListener("keydown", handler); }, []);
   useEffect(() => { const updateOnline = () => setOnline(navigator.onLine); updateOnline(); window.addEventListener("online", updateOnline); window.addEventListener("offline", updateOnline); return () => { window.removeEventListener("online", updateOnline); window.removeEventListener("offline", updateOnline); }; }, []);
 
@@ -748,7 +850,8 @@ export default function VCWorkspace({ currentUser }: { currentUser: AppUser }) {
   const diligenceCount = founders.reduce((total, founder) => total + founder.trust_claims.filter((claim, index) => (workspace.claimReviews[`${founder.founder_id}:${index}`]?.status ?? "unreviewed") === "unreviewed").length, 0);
   const ownerOptions = [...new Set([sessionUser.displayName, ...OWNERS])];
   const retry = () => { setLoading(true); setError(""); setWorkspaceError(""); setRefresh((value) => value + 1); setWorkspaceRefresh((value) => value + 1); };
-  return <><main className="app-shell" aria-hidden={quickOpen || undefined}><Sidebar view={view} onNavigate={(next) => navigate(next)} open={navOpen} onClose={() => setNavOpen(false)} inboxCount={signals.length} diligenceCount={diligenceCount} user={sessionUser} /><div className="workspace"><Topbar view={view} onMenu={() => setNavOpen(true)} onQuickActions={() => setQuickOpen(true)} online={online} syncStatus={syncStatus} user={sessionUser} />
+  return <><main className="app-shell" aria-hidden={quickOpen || undefined}><Sidebar view={view} onNavigate={(next) => navigate(next)} open={navOpen} onClose={() => setNavOpen(false)} inboxCount={signals.length} diligenceCount={diligenceCount} user={sessionUser} /><div className="workspace"><Topbar view={view} onMenu={() => setNavOpen(true)} onQuickActions={() => setQuickOpen(true)} online={online} syncStatus={syncStatus} user={sessionUser} organizationId={selectedOrganizationId} />
+    {organizationChoices.length > 1 && <section className="organization-picker" aria-label="Investment workspace selection"><label htmlFor="organization-picker-select">Investment workspace<select id="organization-picker-select" value={selectedOrganizationId} onChange={(event) => setSelectedOrganizationId(event.target.value)}><option value="" disabled>Select a workspace</option>{organizationChoices.map((organization) => <option key={organization.id} value={organization.id}>{organization.name}</option>)}</select></label><span>Each fund has a private research space.</span></section>}
     {(workspaceError || error) && <ErrorBanner message={workspaceError || error} onRetry={retry} />}
     {loading ? <LoadingWorkspace /> : <>
     {view === "overview" && <Overview founders={founders} signals={signals} summary={summary} workflow={workspace} onOpen={(id) => navigate("company", id)} onNavigate={(next) => navigate(next)} />}

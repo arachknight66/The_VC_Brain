@@ -6,16 +6,17 @@ than freely generated — that's what guarantees every factual claim in the
 memo carries a traceable inline citation back to its trust_claims entry or
 axis_score rationale, by construction rather than by LLM good behavior.
 
-An LLM pass (company_snapshot / problem_and_product narrative) is used
-only for prose framing of those same grounded facts, explicitly instructed
-not to introduce new facts; it falls back to a plain template when the LLM
-is unavailable.
+An LLM pass is used only for prose framing of grounded facts. Live memo
+generation is unavailable when validated structured output is missing;
+deterministic templates are reserved for synthetic demo mode.
 """
 from __future__ import annotations
 
 from agents.base import agent_stage
-from memory.models import FounderRecord
-from utils.openai_client import chat
+from agents.contracts import CompanySnapshotResponse
+from memory.models import FounderRecord, TrustClaim
+from utils.openai_client import chat_structured
+from utils.runtime_mode import current_mode
 
 STUB_MARKER = "LLM unavailable (stub mode)"
 
@@ -38,8 +39,13 @@ OPTIONAL_SECTIONS = [
 ]
 
 
-def _cite(claim_text: str, confidence: float, source: str | None) -> str:
-    return f'[claim: "{claim_text}", confidence={confidence:.2f}, source={source or "none"}]'
+def _cite(claim: TrustClaim) -> str:
+    evidence_ids = ",".join(reference.evidence_id for reference in claim.evidence_references[:3]) or "none"
+    return (
+        f'[claim: "{claim.claim_text}", model_opinion={claim.confidence:.2f}, '
+        f'evidence_confidence={claim.evidence_confidence:.2f}, '
+        f'evidence_ids={evidence_ids}, source={claim.source or "none"}]'
+    )
 
 
 def _is_stub(text: str) -> bool:
@@ -58,7 +64,7 @@ def _traction_and_kpis(record: FounderRecord) -> str:
     lines = []
     for c in record.trust_claims:
         flag = " ⚠ CONTRADICTED BY RETRIEVED EVIDENCE" if c.contradiction_flag else ""
-        lines.append(f"- {c.claim_text} {_cite(c.claim_text, c.confidence, c.source)}{flag}")
+        lines.append(f"- {c.claim_text} {_cite(c)}{flag}")
     return "\n".join(lines)
 
 
@@ -79,16 +85,18 @@ def _swot(record: FounderRecord) -> dict:
         bucket = strengths if idea.score >= 60 else weaknesses
         bucket.append(_axis_cite("idea_vs_market", idea))
 
-    if record.build_evidence.tier == "verified_working":
-        strengths.append("Build evidence: independently verified working artifact (see build_evidence panel).")
-    elif record.build_evidence.tier == "verified_submitted":
-        opportunities.append("Build evidence: hackathon submission confirmed but no live artifact found yet.")
+    if record.build_evidence.tier == "human_verified":
+        strengths.append("Build evidence: reviewed by an investment team member (see build_evidence panel).")
+    elif record.build_evidence.tier == "public_artifact_observed":
+        opportunities.append("Build evidence: a public artifact was observed; functionality has not been reviewed.")
+    elif record.build_evidence.tier == "endpoint_reachable":
+        opportunities.append("Build evidence: an endpoint responded; product functionality remains unreviewed.")
     elif record.build_evidence.tier == "unverifiable":
         weaknesses.append("Build evidence: build claim could not be independently corroborated (see build_evidence panel).")
 
     contradicted = [c for c in record.trust_claims if c.contradiction_flag]
     for c in contradicted:
-        threats.append(f"Contradicted claim: {_cite(c.claim_text, c.confidence, c.source)}")
+        threats.append(f"Contradicted claim: {_cite(c)}")
 
     unverifiable = [c for c in record.trust_claims if c.evidence_category == "unverifiable"]
     if unverifiable:
@@ -155,7 +163,7 @@ def _financials_and_round_structure(record: FounderRecord) -> str:
     lines = []
     lines.append("Prior funding: " + ("raised before" if raw.get("has_funding_history") else "none reported"))
     for c in revenue_claims:
-        lines.append(f"- {c.claim_text} {_cite(c.claim_text, c.confidence, c.source)}")
+        lines.append(f"- {c.claim_text} {_cite(c)}")
     return "\n".join(lines) if lines else "not disclosed"
 
 
@@ -169,7 +177,7 @@ def _due_diligence_log(record: FounderRecord) -> str:
     return "\n".join(lines)
 
 
-def _company_snapshot(record: FounderRecord) -> str:
+def _company_snapshot(record: FounderRecord) -> str | None:
     raw = record.raw_inputs
     template = (
         f"{record.company_name} — founded by {record.name}. "
@@ -177,25 +185,37 @@ def _company_snapshot(record: FounderRecord) -> str:
         f"Geography: {raw.get('geography', 'not disclosed')}. Source: {record.source_channel}. "
         f"Founder Score: {record.founder_score.value:.0f}/100 ({record.founder_score.trend})."
     )
-    live = chat(
+    response = chat_structured(
         "You are a seasoned venture capital partner writing a highly polished, analytical company snapshot for an investment memo. "
         "Synthesize the key points about the team, product wedge, and market space with executive clarity. "
         "Use ONLY the facts and scores provided — do not introduce any fabricated metrics, names, or claims. "
         "Keep it concise (2-3 sentences) but highly professional and structured.",
         template,
+        CompanySnapshotResponse,
     )
-    return live if live and STUB_MARKER not in live and "[stub response" not in live else template
+    if response is not None:
+        return response.company_snapshot
+    return template if current_mode() == "synthetic_demo" else None
 
 
 def _problem_and_product(record: FounderRecord) -> str:
-    deck_text = record.raw_inputs.get("deck_text") or "(no deck text provided)"
-    return deck_text
+    if not record.trust_claims:
+        return "No product or problem claims were extracted from the submitted deck."
+    return "\n".join(
+        f"- {claim.claim_text} {_cite(claim)}"
+        for claim in record.trust_claims[:30]
+    )
 
 
 @agent_stage("memo_generation")
 def run(record: FounderRecord) -> FounderRecord:
+    snapshot = _company_snapshot(record)
+    if snapshot is None:
+        record.memo = {}
+        record.agent_statuses["memo_generation"] = "unavailable"
+        return record
     record.memo = {
-        "company_snapshot": _company_snapshot(record),
+        "company_snapshot": snapshot,
         "investment_hypotheses": _investment_hypotheses(record),
         "swot": _swot(record),
         "problem_and_product": _problem_and_product(record),
@@ -209,4 +229,7 @@ def run(record: FounderRecord) -> FounderRecord:
         "due_diligence_log": _due_diligence_log(record),
         "exit_perspective": "not disclosed (exit modeling is out of scope for this build — see README known limitations)",
     }
+    record.agent_statuses["memo_generation"] = (
+        "synthetic_demo" if current_mode() == "synthetic_demo" else "succeeded"
+    )
     return record

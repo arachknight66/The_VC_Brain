@@ -1,0 +1,138 @@
+name: vc-brain
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: vcbrain
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${VC_BRAIN_POSTGRES_PASSWORD:-vcbrain-local-admin}
+      VC_BRAIN_RUNTIME_DB_PASSWORD: ${VC_BRAIN_RUNTIME_DB_PASSWORD:-vcbrain-local-runtime}
+    ports:
+      - "127.0.0.1:${VC_BRAIN_POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - vcbrain_postgres_data:/var/lib/postgresql/data
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d vcbrain"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: ["python", "scripts/migrate_postgres.py"]
+    environment:
+      VC_BRAIN_MIGRATION_DATABASE_URL: postgresql://postgres:${VC_BRAIN_POSTGRES_PASSWORD:-vcbrain-local-admin}@postgres:5432/vcbrain
+      VC_BRAIN_RUNTIME_DB_ROLE: vc_runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  bootstrap:
+    profiles: ["tools"]
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    entrypoint: ["python", "scripts/bootstrap_organization.py"]
+    environment:
+      VC_BRAIN_BOOTSTRAP_DATABASE_URL: postgresql://postgres:${VC_BRAIN_POSTGRES_PASSWORD:-vcbrain-local-admin}@postgres:5432/vcbrain
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:${VC_BRAIN_RUNTIME_DB_PASSWORD:-vcbrain-local-runtime}@postgres:5432/vcbrain
+      VC_BRAIN_INTERNAL_JWT_SECRET: ${VC_BRAIN_INTERNAL_JWT_SECRET:-vcbrain-local-development-secret-change-before-any-deployment}
+      VC_BRAIN_LEGACY_API_ENABLED: "true"
+      VC_BRAIN_SERVICE_TOKEN: ${VC_BRAIN_SERVICE_TOKEN:-vcbrain-local-service-token-change-before-any-deployment}
+      VC_BRAIN_ALLOWED_ORIGINS: http://localhost:3000
+      VC_BRAIN_WEB_BASE_URL: http://localhost:3000
+      VC_BRAIN_WEBHOOK_ENCRYPTION_KEY: ${VC_BRAIN_WEBHOOK_ENCRYPTION_KEY:-}
+      VC_BRAIN_SUPABASE_URL: ${VC_BRAIN_SUPABASE_URL:-}
+      VC_BRAIN_SUPABASE_SERVICE_KEY: ${VC_BRAIN_SUPABASE_SERVICE_KEY:-}
+      VC_BRAIN_STORAGE_BUCKET: ${VC_BRAIN_STORAGE_BUCKET:-vc-brain-private-decks}
+      VC_BRAIN_STORAGE_MAX_BYTES: ${VC_BRAIN_STORAGE_MAX_BYTES:-0}
+      VC_BRAIN_RUN_BOUNDED_WORKER: "false"
+      VC_BRAIN_WORKER_ORGANIZATION_IDS: ${VC_BRAIN_WORKER_ORGANIZATION_IDS:-}
+      VC_BRAIN_EVALUATION_RESERVATION_USD: ${VC_BRAIN_EVALUATION_RESERVATION_USD:-}
+      VC_BRAIN_OPENAI_INPUT_USD_PER_1M: ${VC_BRAIN_OPENAI_INPUT_USD_PER_1M:-}
+      VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M: ${VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M:-}
+      VC_BRAIN_TAVILY_USD_PER_SEARCH: ${VC_BRAIN_TAVILY_USD_PER_SEARCH:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    ports:
+      - "127.0.0.1:${VC_BRAIN_API_PORT:-8000}:8000"
+    command: ["python", "-m", "uvicorn", "api.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - .:/app
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    command: ["python", "-m", "api.worker"]
+    volumes:
+      - .:/app
+    environment:
+      VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:${VC_BRAIN_RUNTIME_DB_PASSWORD:-vcbrain-local-runtime}@postgres:5432/vcbrain
+      VC_BRAIN_WORKER_ORGANIZATION_IDS: ${VC_BRAIN_WORKER_ORGANIZATION_IDS:-}
+      VC_BRAIN_EVALUATION_RESERVATION_USD: ${VC_BRAIN_EVALUATION_RESERVATION_USD:-}
+      VC_BRAIN_OPENAI_INPUT_USD_PER_1M: ${VC_BRAIN_OPENAI_INPUT_USD_PER_1M:-}
+      VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M: ${VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M:-}
+      VC_BRAIN_TAVILY_USD_PER_SEARCH: ${VC_BRAIN_TAVILY_USD_PER_SEARCH:-}
+      VC_BRAIN_WEBHOOK_ENCRYPTION_KEY: ${VC_BRAIN_WEBHOOK_ENCRYPTION_KEY:-}
+      VC_BRAIN_WEB_BASE_URL: http://localhost:3000
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    environment:
+      NODE_ENV: development
+      VC_BRAIN_BACKEND_URL: http://api:8000
+      VC_BRAIN_INTERNAL_JWT_SECRET: ${VC_BRAIN_INTERNAL_JWT_SECRET:-vcbrain-local-development-secret-change-before-any-deployment}
+      AUTH_SECRET: ${AUTH_SECRET:-vcbrain-local-auth-secret-change-before-any-deployment}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      GOOGLE_ALLOWED_EMAILS: ${GOOGLE_ALLOWED_EMAILS:-}
+      GOOGLE_WORKSPACE_DOMAIN: ${GOOGLE_WORKSPACE_DOMAIN:-}
+      GOOGLE_ALLOW_ANY_ACCOUNT: ${GOOGLE_ALLOW_ANY_ACCOUNT:-false}
+    ports:
+      - "127.0.0.1:${VC_BRAIN_WEB_PORT:-3000}:3000"
+    volumes:
+      - ./frontend:/app
+      - vcbrain_frontend_node_modules:/app/node_modules
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  vcbrain_postgres_data:
+  vcbrain_frontend_node_modules:

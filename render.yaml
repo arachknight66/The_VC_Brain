@@ -1,0 +1,55 @@
+services:
+  - type: web
+    name: vc-brain-api
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VC_BRAIN_LEGACY_API_ENABLED
+        value: "false"
+      - key: VC_BRAIN_RUN_BOUNDED_WORKER
+        value: "true"
+      - key: VC_BRAIN_STORAGE_BUCKET
+        value: vc-brain-private-decks
+      - key: VC_BRAIN_STORAGE_MAX_BYTES
+        value: "0"
+      - key: VC_BRAIN_DB_POOL_MIN_SIZE
+        value: "1"
+      - key: VC_BRAIN_DB_POOL_MAX_SIZE
+        value: "8"
+      - key: VC_BRAIN_DATABASE_URL
+        sync: false
+      - key: VC_BRAIN_INTERNAL_JWT_SECRET
+        sync: false
+      - key: VC_BRAIN_SERVICE_TOKEN
+        sync: false
+      - key: VC_BRAIN_ALLOWED_ORIGINS
+        sync: false
+      - key: VC_BRAIN_WEB_BASE_URL
+        sync: false
+      - key: VC_BRAIN_WORKER_ORGANIZATION_IDS
+        sync: false
+      - key: VC_BRAIN_SUPABASE_URL
+        sync: false
+      - key: VC_BRAIN_SUPABASE_SERVICE_KEY
+        sync: false
+      - key: VC_BRAIN_WEBHOOK_ENCRYPTION_KEY
+        sync: false
+      - key: VC_BRAIN_EVALUATION_RESERVATION_USD
+        sync: false
+      - key: VC_BRAIN_OPENAI_INPUT_USD_PER_1M
+        sync: false
+      - key: VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M
+        sync: false
+      - key: VC_BRAIN_TAVILY_USD_PER_SEARCH
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false

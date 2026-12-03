@@ -5,10 +5,14 @@ __pycache__/
 venv/
 env/
 .env
+/backups/
 *.db
-!data/demo/vc_brain.db
+*.db-shm
+*.db-wal
+*.tsbuildinfo
 memory/vc_brain.db
 .pytest_cache/
+.ruff_cache/
 .DS_Store
 *.egg-info/
 build/

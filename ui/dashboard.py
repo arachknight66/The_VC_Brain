@@ -5,6 +5,7 @@ the Definition of Done. Run the API first: `uvicorn api.main:app`.
 """
 from __future__ import annotations
 
+import html
 import os
 
 import pandas as pd
@@ -20,8 +21,9 @@ BADGE_COLORS = {
     "unverifiable": "#cf222e",
 }
 BUILD_TIER_COLORS = {
-    "verified_working": "#1a7f37",
-    "verified_submitted": "#9a6700",
+    "human_verified": "#1a7f37",
+    "public_artifact_observed": "#9a6700",
+    "endpoint_reachable": "#57606a",
     "unverifiable": "#cf222e",
     "not_applicable": "#6e7781",
 }
@@ -29,31 +31,38 @@ BUILD_TIER_COLORS = {
 st.set_page_config(page_title="VC Brain", layout="wide")
 
 
+def _api_headers() -> dict[str, str]:
+    token = os.environ.get("VC_BRAIN_SERVICE_TOKEN", "").strip()
+    return {"x-vc-brain-service-token": token} if token else {}
+
+
 def _badge(text: str, color: str) -> str:
-    return f'<span style="background:{color};color:white;padding:2px 8px;border-radius:10px;font-size:0.8em;">{text}</span>'
+    safe_text = html.escape(str(text))
+    safe_color = html.escape(str(color))
+    return f'<span style="background:{safe_color};color:white;padding:2px 8px;border-radius:10px;font-size:0.8em;">{safe_text}</span>'
 
 
 @st.cache_data(ttl=5)
 def fetch_founders() -> list[dict]:
-    response = requests.get(f"{API_BASE_URL}/founders", timeout=10)
+    response = requests.get(f"{API_BASE_URL}/founders", headers=_api_headers(), timeout=10)
     response.raise_for_status()
     return response.json()
 
 
 def fetch_founder(founder_id: str) -> dict:
-    response = requests.get(f"{API_BASE_URL}/founders/{founder_id}", timeout=10)
+    response = requests.get(f"{API_BASE_URL}/founders/{founder_id}", headers=_api_headers(), timeout=10)
     response.raise_for_status()
     return response.json()
 
 
 def fetch_memo(founder_id: str) -> dict:
-    response = requests.get(f"{API_BASE_URL}/founders/{founder_id}/memo", timeout=10)
+    response = requests.get(f"{API_BASE_URL}/founders/{founder_id}/memo", headers=_api_headers(), timeout=10)
     response.raise_for_status()
     return response.json()
 
 
 def fetch_build_evidence(founder_id: str) -> dict:
-    response = requests.get(f"{API_BASE_URL}/founders/{founder_id}/build-evidence", timeout=10)
+    response = requests.get(f"{API_BASE_URL}/founders/{founder_id}/build-evidence", headers=_api_headers(), timeout=10)
     response.raise_for_status()
     return response.json()
 
@@ -106,9 +115,10 @@ def render_memo_view() -> None:
         for c in record["trust_claims"]:
             color = BADGE_COLORS.get(c["evidence_category"], "#6e7771")
             flag = " ⚠" if c["contradiction_flag"] else ""
+            safe_claim_text = html.escape(str(c.get("claim_text", "")))
             badges.append(
                 f'<div style="margin-bottom:4px;">{_badge(c["evidence_category"], color)} '
-                f'conf={c["confidence"]:.2f}{flag} — {c["claim_text"]}</div>'
+                f'conf={c["confidence"]:.2f}{flag} — {safe_claim_text}</div>'
             )
         st.markdown("".join(badges), unsafe_allow_html=True)
         st.divider()
@@ -172,15 +182,16 @@ def render_build_evidence_panel() -> None:
     tier = be["tier"]
     color = BUILD_TIER_COLORS.get(tier, "#6e7781")
     label = {
-        "verified_working": "VERIFIED — WORKING",
-        "verified_submitted": "VERIFIED — SUBMITTED",
+        "human_verified": "HUMAN REVIEWED",
+        "public_artifact_observed": "PUBLIC ARTIFACT OBSERVED",
+        "endpoint_reachable": "ENDPOINT RESPONDED",
         "unverifiable": "UNVERIFIABLE",
         "not_applicable": "NOT APPLICABLE (no hackathon-build claim on record)",
     }.get(tier, tier.upper())
 
     st.markdown(
-        f'<div style="background:{color};color:white;padding:16px;border-radius:8px;'
-        f'font-size:1.4em;font-weight:bold;text-align:center;margin-bottom:16px;">{label}</div>',
+        f'<div style="background:{html.escape(color)};color:white;padding:16px;border-radius:8px;'
+        f'font-size:1.4em;font-weight:bold;text-align:center;margin-bottom:16px;">{html.escape(label)}</div>',
         unsafe_allow_html=True,
     )
 
@@ -218,6 +229,7 @@ def render_multi_attribute_search() -> None:
         try:
             response = requests.post(
                 f"{API_BASE_URL}/founders/search",
+                headers=_api_headers(),
                 json={"query": query.strip()},
                 timeout=15,
             )

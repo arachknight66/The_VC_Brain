@@ -1,0 +1,175 @@
+.artifactReview {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-subtle);
+}
+
+.artifactHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+
+.artifactHeading {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.artifactHeading strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  overflow-wrap: anywhere;
+}
+
+.artifactHeading small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.artifactActions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.artifactActions a,
+.originalPane a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.artifactSplitView {
+  display: grid;
+  grid-template-columns: minmax(88px, 140px) minmax(0, 1fr);
+  gap: 10px;
+  min-height: 150px;
+}
+
+.artifactSplitView nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 290px;
+  overflow: auto;
+  padding-right: 3px;
+}
+
+.pageButton {
+  padding: 7px 9px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pageButton[aria-current="page"] {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: inset 3px 0 var(--accent);
+}
+
+.pagePanes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.originalPane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 360px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.originalPane > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-bottom: 1px solid var(--line);
+  font-size: 11px;
+}
+
+.originalPane > header a { color: var(--muted); }
+
+.originalPane iframe {
+  display: block;
+  width: 100%;
+  min-height: 320px;
+  flex: 1;
+  border: 0;
+  background: var(--surface-subtle);
+}
+
+.previewEmpty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  justify-items: center;
+  gap: 10px;
+  padding: 20px;
+  text-align: center;
+}
+
+.previewEmpty p {
+  max-width: 300px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.extractedPane {
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.extractedPane > span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.extractedPane pre {
+  max-height: 270px;
+  margin: 9px 0 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--ink);
+  font: 12px/1.6 var(--font-geist-sans), sans-serif;
+}
+
+.artifactEmpty { color: var(--muted); }
+
+:global(html[data-theme="dark"]) .pageButton[aria-current="page"] { background: var(--surface); }
+
+@media (max-width: 640px) {
+  .artifactHeader { align-items: flex-start; flex-direction: column; }
+  .artifactActions { justify-content: flex-start; }
+  .artifactSplitView { grid-template-columns: 1fr; }
+  .artifactSplitView nav { flex-direction: row; max-height: none; overflow: auto; }
+  .pageButton { flex: 0 0 auto; }
+  .pagePanes { grid-template-columns: minmax(0, 1fr); }
+  .originalPane { min-height: 300px; }
+  .originalPane iframe { min-height: 260px; }
+}

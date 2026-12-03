@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import os
-from unittest.mock import patch
 
-import pytest
 from fastapi.testclient import TestClient
 
 from agents import query_agent, sourcing_agent
@@ -222,8 +220,11 @@ def test_run_end_to_end_against_synthetic_profiles(monkeypatch):
     assert results[0]["founder"]["name"] == "Jordan Castellane"
 
 
-def test_api_search_endpoint():
-    client = TestClient(app)
+def test_api_search_endpoint(monkeypatch):
+    monkeypatch.setenv("NODE_ENV", "development")
+    monkeypatch.setenv("VC_BRAIN_LEGACY_API_ENABLED", "true")
+    monkeypatch.setenv("VC_BRAIN_SERVICE_TOKEN", "test-service-secret")
+    client = TestClient(app, headers={"x-vc-brain-service-token": "test-service-secret"})
 
     # Empty query must fail with 422
     resp_empty = client.post("/founders/search", json={"query": ""})

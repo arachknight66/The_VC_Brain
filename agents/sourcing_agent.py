@@ -24,6 +24,8 @@ logger = logging.getLogger("vc_brain")
 
 SYNTHETIC_DIR = os.path.join(os.path.dirname(__file__), "..", "data", "synthetic_founders")
 MAX_PITCH_BYTES = 10 * 1024 * 1024
+MAX_PDF_PAGES = 50
+MAX_PITCH_CHARS = 50_000
 ALLOWED_PITCH_TYPES = {
     "application/pdf",
     "text/plain",
@@ -62,7 +64,9 @@ def extract_pdf_text(pdf_path: str) -> str:
     from pypdf import PdfReader
 
     reader = PdfReader(pdf_path)
-    return "\n".join(page.extract_text() or "" for page in reader.pages)
+    pages = reader.pages[:MAX_PDF_PAGES]
+    text = "\n".join(page.extract_text() or "" for page in pages)
+    return text[:MAX_PITCH_CHARS]
 
 
 def extract_pitch_text(filename: str, content_type: str | None, data: bytes) -> str:
@@ -79,7 +83,11 @@ def extract_pitch_text(filename: str, content_type: str | None, data: bytes) -> 
 
         try:
             reader = PdfReader(io.BytesIO(data))
+            if len(reader.pages) > MAX_PDF_PAGES:
+                raise ValueError(f"Pitch PDF exceeds the {MAX_PDF_PAGES}-page limit")
             text = "\n".join(page.extract_text() or "" for page in reader.pages)
+        except ValueError:
+            raise
         except Exception as exc:
             raise ValueError("Pitch PDF could not be parsed") from exc
     else:
@@ -89,7 +97,7 @@ def extract_pitch_text(filename: str, content_type: str | None, data: bytes) -> 
             raise ValueError("Pitch text must be UTF-8 encoded") from exc
     if not text.strip():
         raise ValueError("Pitch contains no extractable text")
-    return text.strip()
+    return text.strip()[:MAX_PITCH_CHARS]
 
 
 def extract_pdf_text_from_bytes(data: bytes) -> str:

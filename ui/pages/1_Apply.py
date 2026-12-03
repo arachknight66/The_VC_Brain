@@ -27,6 +27,11 @@ API_BASE_URL = os.environ.get("VC_BRAIN_API_URL", "http://localhost:8000")
 
 st.set_page_config(page_title="Apply — VC Brain", layout="centered")
 
+
+def _api_headers() -> dict[str, str]:
+    token = os.environ.get("VC_BRAIN_SERVICE_TOKEN", "").strip()
+    return {"x-vc-brain-service-token": token} if token else {}
+
 _LABELS = {
     "ai/ml": "AI/ML",
     "ai": "AI",
@@ -159,7 +164,12 @@ def main() -> None:
 
     with st.spinner("Reviewing your application — this runs our full sourcing and diligence pipeline, up to a minute…"):
         try:
-            response = requests.post(f"{API_BASE_URL}/founders/inbound", json=payload, timeout=120)
+            response = requests.post(
+                f"{API_BASE_URL}/founders/inbound",
+                headers=_api_headers(),
+                json=payload,
+                timeout=120,
+            )
             response.raise_for_status()
             record = response.json()
         except requests.RequestException as exc:

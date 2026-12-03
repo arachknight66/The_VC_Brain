@@ -54,6 +54,7 @@ class AxisScore:
     score: float = 0.0
     trend: str = "stable"
     rationale: str = ""
+    status: str = "unavailable"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -71,19 +72,26 @@ class BuildEvidenceLogEntry:
     found: bool
     detail: str
     source_url: Optional[str] = None
+    observation_status: str = "observed"
 
 
 @dataclass
 class BuildEvidence:
-    tier: str = "not_applicable"  # verified_working | verified_submitted | unverifiable | not_applicable
+    tier: str = "not_applicable"  # endpoint_reachable | public_artifact_observed | human_verified | unverifiable | not_applicable
     signals_checked: list[str] = field(default_factory=list)
     evidence_log: list[BuildEvidenceLogEntry] = field(default_factory=list)
+    human_reviewed_by: Optional[str] = None
+    human_reviewed_at: Optional[str] = None
+    human_review_note: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
             "tier": self.tier,
             "signals_checked": self.signals_checked,
             "evidence_log": [asdict(e) for e in self.evidence_log],
+            "human_reviewed_by": self.human_reviewed_by,
+            "human_reviewed_at": self.human_reviewed_at,
+            "human_review_note": self.human_review_note,
         }
 
     @staticmethod
@@ -91,11 +99,35 @@ class BuildEvidence:
         if not d:
             return BuildEvidence()
         log = [BuildEvidenceLogEntry(**e) for e in d.get("evidence_log", [])]
+        legacy_tier = d.get("tier", "not_applicable")
+        # Old automated checks conflated a reachable URL with functional review.
+        # Downgrade those historical labels until a partner records a review.
+        tier = {
+            "verified_working": "unverifiable",
+            "verified_submitted": "public_artifact_observed",
+        }.get(legacy_tier, legacy_tier)
         return BuildEvidence(
-            tier=d.get("tier", "not_applicable"),
+            tier=tier,
             signals_checked=d.get("signals_checked", []),
             evidence_log=log,
+            human_reviewed_by=d.get("human_reviewed_by"),
+            human_reviewed_at=d.get("human_reviewed_at"),
+            human_review_note=d.get("human_review_note"),
         )
+
+
+@dataclass
+class ClaimEvidenceReference:
+    evidence_id: str
+    supporting_excerpt: str
+
+
+@dataclass
+class ClaimReviewRecord:
+    reviewed_by: str
+    reviewed_at: str
+    outcome: str
+    note: str = ""
 
 
 @dataclass
@@ -105,13 +137,26 @@ class TrustClaim:
     evidence_category: str = "unverifiable"  # known_verified | statistical_association | unverifiable
     source: Optional[str] = None
     contradiction_flag: bool = False
+    evidence_confidence: float = 0.0
+    evidence_references: list[ClaimEvidenceReference] = field(default_factory=list)
+    assessment_status: str = "available"
+    source_status: str = "available"
+    source_page_number: Optional[int] = None
 
     def to_dict(self) -> dict:
-        return asdict(self)
+        return {
+            **asdict(self),
+            "evidence_references": [asdict(reference) for reference in self.evidence_references],
+        }
 
     @staticmethod
     def from_dict(d: dict) -> "TrustClaim":
-        return TrustClaim(**d)
+        payload = dict(d)
+        payload["evidence_references"] = [
+            item if isinstance(item, ClaimEvidenceReference) else ClaimEvidenceReference(**item)
+            for item in payload.get("evidence_references", [])
+        ]
+        return TrustClaim(**payload)
 
 
 @dataclass
@@ -122,6 +167,8 @@ class SourceEvidence:
     content: str
     collected_at: str = field(default_factory=now_iso)
     confidence: float = 0.0
+    evidence_id: str = field(default_factory=new_id)
+    provenance: str = "retrieved_observation"
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -137,6 +184,7 @@ class Timing:
     application_triggered_at: Optional[str] = None
     memo_ready_at: Optional[str] = None
     elapsed_seconds: Optional[float] = None
+    stage_duration_total_seconds: Optional[float] = None
     stage_timings: dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> dict:
@@ -151,6 +199,7 @@ class Timing:
             application_triggered_at=d.get("application_triggered_at"),
             memo_ready_at=d.get("memo_ready_at"),
             elapsed_seconds=d.get("elapsed_seconds"),
+            stage_duration_total_seconds=d.get("stage_duration_total_seconds"),
             stage_timings=d.get("stage_timings", {}),
         )
 
@@ -175,6 +224,8 @@ class FounderRecord:
     memo: dict[str, Any] = field(default_factory=dict)
     adversarial_view: dict[str, Any] = field(default_factory=dict)
     timing: Timing = field(default_factory=Timing)
+    assessment_status: str = "not_started"
+    agent_statuses: dict[str, str] = field(default_factory=dict)
 
     def touch(self) -> None:
         self.last_updated_at = now_iso()
@@ -199,6 +250,8 @@ class FounderRecord:
             "memo": self.memo,
             "adversarial_view": self.adversarial_view,
             "timing": self.timing.to_dict(),
+            "assessment_status": self.assessment_status,
+            "agent_statuses": self.agent_statuses,
         }
 
     @staticmethod
@@ -222,4 +275,6 @@ class FounderRecord:
             memo=d.get("memo", {}),
             adversarial_view=d.get("adversarial_view", {}),
             timing=Timing.from_dict(d.get("timing")),
+            assessment_status=d.get("assessment_status", "not_started"),
+            agent_statuses=d.get("agent_statuses", {}),
         )

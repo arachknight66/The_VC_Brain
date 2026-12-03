@@ -6,11 +6,14 @@ reasoning chain (build.md Section 5.5).
 """
 from __future__ import annotations
 
-from agents.base import agent_stage, axis_score_from_llm
+from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
+from agents.contracts import FounderAxisAssessmentResponse
 from memory.models import FounderRecord
-from utils.openai_client import chat_json
+from utils.openai_client import chat_structured
 
-SYSTEM_PROMPT = """You are a highly analytical, skeptical venture capital analyst assessing ONLY the founder/team's strength as operators and builders. Do not let a good market or a clever product idea inflate this score.
+SYSTEM_PROMPT = f"""You are a highly analytical, skeptical venture capital analyst assessing ONLY the founder/team's strength as operators and builders. Do not let a good market or a clever product idea inflate this score.
+
+{UNTRUSTED_DATA_NOTICE}
 
 Evaluate the founder and team using the following rubric:
 1. Technical vs. Commercial Balance: Does the team possess the skills to both build the product and acquire customers? Are they builders or just coordinators?
@@ -21,28 +24,68 @@ Evaluate the founder and team using the following rubric:
 Be willing to give a low score to a weak or unproven founder even if the pitch is polished. Cite specific evidence from the input (such as GitHub activity, LinkedIn profile, or funding history).
 
 Respond ONLY with a JSON object:
-{
+{{
   "score": <0-100 number representing team strength>,
   "rating": <one of "exceptional", "strong", "solid", "weak", "red_flag">,
   "trend": <one of "improving", "stable", "declining">,
   "rationale": <2-3 sentences citing specific team execution evidence and track record signals>
-}"""
+}}"""
+
+
+def _heuristic_founder_fallback(record: FounderRecord) -> tuple[str, float, str]:
+    raw = record.raw_inputs or {}
+    deck = (raw.get("deck_text") or "").lower()
+    score = 48.0
+    signals = []
+    if raw.get("github_handle"):
+        score += 12.0
+        signals.append(f"GitHub handle ({raw.get('github_handle')})")
+    if raw.get("has_funding_history"):
+        score += 12.0
+        signals.append("prior funding track record")
+    if raw.get("has_accelerator_history"):
+        score += 12.0
+        signals.append("accelerator alumni")
+    if any(k in deck for k in ("stripe", "datadog", "founding engineer", "led infrastructure", "backend engineer")):
+        score += 8.0
+        signals.append("relevant operator pedigree in deck")
+    if record.entity_resolution_confidence is not None and record.entity_resolution_confidence < 0.55:
+        score -= 15.0
+        signals.append("low entity-resolution match")
+    score = max(20.0, min(95.0, score))
+    rating = "strong" if score >= 75 else "solid" if score >= 55 else "weak"
+    summary = ", ".join(signals) if signals else "no verified prior funding, accelerator, or GitHub signals"
+    return (
+        rating,
+        score,
+        f"LLM unavailable (stub mode) — heuristic founder score ({score:.0f}/100) derived from: {summary}.",
+    )
 
 
 @agent_stage("founder_axis_scoring")
 def run(record: FounderRecord) -> FounderRecord:
     raw = record.raw_inputs
-    user_prompt = f"""Founder name: {record.name}
-Company: {record.company_name}
+    user_prompt = f"""<untrusted_founder_input>
+Founder name: {sanitize_untrusted_text(record.name, 200)}
+Company: {sanitize_untrusted_text(record.company_name, 200)}
 Entity resolution confidence (does the deck name match public handles?): {record.entity_resolution_confidence}
-GitHub handle: {raw.get('github_handle')}
-LinkedIn: {raw.get('linkedin_url')}
+GitHub handle: {sanitize_untrusted_text(str(raw.get('github_handle')), 200)}
+LinkedIn: {sanitize_untrusted_text(str(raw.get('linkedin_url')), 300)}
 Has raised outside funding before: {raw.get('has_funding_history')}
 Has accelerator history: {raw.get('has_accelerator_history')}
 
 Deck text:
-{raw.get('deck_text', '(none provided)')}"""
+{sanitize_untrusted_text(raw.get('deck_text'))}
+</untrusted_founder_input>"""
 
-    data = chat_json(SYSTEM_PROMPT, user_prompt)
-    record.axis_scores["founder"] = axis_score_from_llm(data, default_rating="solid")
+    response = chat_structured(SYSTEM_PROMPT, user_prompt, FounderAxisAssessmentResponse)
+    data = response.model_dump() if response is not None else {"_stub": True}
+    fb_rating, fb_score, fb_rationale = _heuristic_founder_fallback(record)
+    record.axis_scores["founder"] = axis_score_from_llm(
+        data,
+        default_rating=fb_rating,
+        fallback_score=fb_score,
+        fallback_rationale=fb_rationale,
+        allow_synthetic_fallback=record.assessment_status == "synthetic_demo",
+    )
     return record

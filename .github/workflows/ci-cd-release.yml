@@ -2,61 +2,203 @@ name: VC Brain Production Release Pipeline
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
-  build-and-test:
+  openapi-types-drift:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up C++23 Compiler
-        run: sudo apt-get update && sudo apt-get install -y g++-14 cmake ninja-build
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements-api.txt
 
-      - name: Build C++23 Libraries and Services
-        run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_STANDARD=23
-          cmake --build build --config Release -j$(nproc)
+      - name: Install API dependencies
+        run: python -m pip install -r requirements-api.txt
 
-      - name: Execute C++23 GoogleTest Acceptance Runner
-        run: ctest --test-dir build --output-on-failure
-
-      - name: Set up Node.js for Next.js Frontend
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
 
-      - name: Next.js Production Build
+      - name: Verify generated TypeScript contracts
+        working-directory: frontend
         run: |
-          cd frontend
           npm ci
+          npm run api:types:check
+
+  python-backend-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install Python Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run Python Test Suite
+        run: pytest tests/ -v
+
+  postgres-schema-and-rls-smoke:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_DB: vcbrain
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-admin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d vcbrain"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements-api.txt
+
+      - name: Install API dependencies
+        run: python -m pip install -r requirements-api.txt
+
+      - name: Create a separate restricted runtime role
+        env:
+          VC_BRAIN_MIGRATION_DATABASE_URL: postgresql://postgres:ci-admin@127.0.0.1:5432/vcbrain
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+          with psycopg.connect(os.environ["VC_BRAIN_MIGRATION_DATABASE_URL"]) as connection:
+              connection.execute("CREATE ROLE vc_runtime LOGIN PASSWORD 'ci-runtime' NOSUPERUSER NOBYPASSRLS")
+          PY
+
+      - name: Apply PostgreSQL migrations
+        env:
+          VC_BRAIN_MIGRATION_DATABASE_URL: postgresql://postgres:ci-admin@127.0.0.1:5432/vcbrain
+          VC_BRAIN_RUNTIME_DB_ROLE: vc_runtime
+        run: python scripts/migrate_postgres.py
+
+      - name: Verify forced RLS inventory and tenant isolation
+        env:
+          VC_BRAIN_MIGRATION_DATABASE_URL: postgresql://postgres:ci-admin@127.0.0.1:5432/vcbrain
+          VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:ci-runtime@127.0.0.1:5432/vcbrain
+        run: python scripts/smoke_postgres_isolation.py
+
+      - name: Verify explicit tenant-scoped legacy import and encrypted snapshot
+        env:
+          VC_BRAIN_DATABASE_URL: postgresql://vc_runtime:ci-runtime@127.0.0.1:5432/vcbrain
+        run: python scripts/smoke_legacy_import.py
+
+  nextjs-frontend-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22 for Next.js Frontend
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies, Test, and Build Next.js App
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
           npm run build
+          npx playwright install --with-deps chromium
+          npm run test:e2e
 
   container-release-sbom:
-    needs: build-and-test
+    needs:
+      - openapi-types-drift
+      - python-backend-tests
+      - postgres-schema-and-rls-smoke
+      - nextjs-frontend-build
     runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     steps:
       - uses: actions/checkout@v4
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Install Cosign & Syft SBOM Generator
-        uses: sigstore/cosign-installer@v3.4.0
+      - name: Build production API image locally
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/api.Dockerfile
+          tags: vcbrain-api:${{ github.ref_name }}
+          load: true
+          push: false
 
-      - name: Build Distroless Container Image
+      - name: Smoke test production API image liveness
         run: |
-          docker build -t gcr.io/vcbrain-prod/svc-entity-resolution-engine:${{ github.ref_name }} -f deploy/Dockerfile .
+          docker run --detach --rm --name vcbrain-api-smoke -p 127.0.0.1:8000:8000 vcbrain-api:${GITHUB_REF_NAME}
+          trap 'docker stop vcbrain-api-smoke >/dev/null 2>&1 || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs vcbrain-api-smoke
+          exit 1
+
+      - name: Install Syft
+        uses: anchore/sbom-action/download-syft@v0
 
       - name: Generate CycloneDX SBOM
-        run: |
-          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin
-          syft gcr.io/vcbrain-prod/svc-entity-resolution-engine:${{ github.ref_name }} -o cyclonedx-json > sbom.json
+        run: syft vcbrain-api:${GITHUB_REF_NAME} -o cyclonedx-json=vcbrain-api-${GITHUB_REF_NAME}-sbom.cdx.json
 
-      - name: Upload Release SBOM Artifact
+      - name: Save production API image archive
+        run: docker save vcbrain-api:${GITHUB_REF_NAME} -o vcbrain-api-${GITHUB_REF_NAME}.tar
+
+      - name: Upload release image and SBOM artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: sbom-vcbrain-${{ github.ref_name }}
-          path: sbom.json
+          name: vcbrain-api-release-${{ github.ref_name }}
+          path: |
+            vcbrain-api-${{ github.ref_name }}.tar
+            vcbrain-api-${{ github.ref_name }}-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 90
+
+  cpp-experimental-mockup-check:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify Quarantined Experimental Mockup Structure
+        run: |
+          test -f experimental-scale-mockup/README.md
+          test -f experimental-scale-mockup/deploy/Dockerfile

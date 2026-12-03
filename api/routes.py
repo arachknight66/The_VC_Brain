@@ -1,20 +1,66 @@
 """Minimal FastAPI endpoints (build.md Section 6)."""
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 
 from agents import investor_chat_agent, query_agent
 from agents.sourcing_agent import MAX_PITCH_BYTES, create_from_inbound, extract_pitch_text
-from memory.signal_store import SignalStore
 from memory.signals import Signal
-from memory.store import FounderStore
-from run_demo import run_pipeline
-from scanners.orchestrator import SUPPORTED_SOURCES, run_scanners
 
 router = APIRouter()
-_store = FounderStore()
-_signal_store = SignalStore(_store.db_path)
+SUPPORTED_SOURCES = (
+    "github", "arxiv", "producthunt", "accelerator",
+    "x", "substack", "devpost", "linkedin",
+)
+
+_legacy_founder_store = None
+_legacy_signal_store = None
+
+
+def _legacy_stores():
+    """Load SQLite adapters only when a development/demo legacy route is used."""
+    global _legacy_founder_store, _legacy_signal_store
+    if _legacy_founder_store is None:
+        from memory.store import FounderStore
+        from memory.signal_store import SignalStore
+
+        _legacy_founder_store = FounderStore()
+        _legacy_signal_store = SignalStore(_legacy_founder_store.db_path)
+    return _legacy_founder_store, _legacy_signal_store
+
+
+class _LegacyStoreProxy:
+    def __init__(self, which: str):
+        self.which = which
+
+    def __getattr__(self, name):
+        founder_store, signal_store = _legacy_stores()
+        target = founder_store if self.which == "founders" else signal_store
+        return getattr(target, name)
+
+
+_store = _LegacyStoreProxy("founders")
+_signal_store = _LegacyStoreProxy("signals")
+
+
+def _run_legacy_pipeline(record):
+    from run_demo import run_pipeline
+
+    return run_pipeline(record, _store)
+
+
+def _is_valid_http_url(url: str | None) -> bool:
+    if not url:
+        return False
+    try:
+        parsed = urlparse(url.strip())
+        return parsed.scheme.lower() in {"http", "https"} and bool(parsed.netloc)
+    except ValueError:
+        return False
 
 
 class InboundApplicationRequest(BaseModel):
@@ -66,7 +112,7 @@ class FounderSearchRequest(BaseModel):
 def submit_inbound_application(payload: InboundApplicationRequest) -> dict:
     extra = payload.model_dump(exclude={"name", "company_name", "deck_text"}, exclude_none=True)
     record = create_from_inbound(payload.name, payload.company_name, payload.deck_text, **extra)
-    run_pipeline(record, _store)
+    _run_legacy_pipeline(record)
     return record.to_dict()
 
 
@@ -80,11 +126,19 @@ async def submit_pitch_upload(
     geography: str | None = Form(None),
     linkedin_url: str | None = Form(None),
     github_handle: str | None = Form(None),
+    claimed_hackathon: str | None = Form(None),
+    claimed_demo_url: str | None = Form(None),
+    twitter_handle: str | None = Form(None),
+    blog_url: str | None = Form(None),
+    has_funding_history: bool | None = Form(None),
+    has_accelerator_history: bool | None = Form(None),
 ) -> dict:
     """Create, enrich, analyze, and persist a founder from an uploaded pitch."""
     data = await pitch.read(MAX_PITCH_BYTES + 1)
     try:
-        deck_text = extract_pitch_text(pitch.filename or "pitch", pitch.content_type, data)
+        deck_text = await run_in_threadpool(
+            extract_pitch_text, pitch.filename or "pitch", pitch.content_type, data
+        )
     except ValueError as exc:
         status = 413 if "10 MB" in str(exc) else 400
         raise HTTPException(status_code=status, detail=str(exc)) from exc
@@ -96,13 +150,19 @@ async def submit_pitch_upload(
             "geography": geography,
             "linkedin_url": linkedin_url,
             "github_handle": github_handle,
+            "claimed_hackathon": claimed_hackathon,
+            "claimed_demo_url": claimed_demo_url,
+            "twitter_handle": twitter_handle,
+            "blog_url": blog_url,
+            "has_funding_history": has_funding_history,
+            "has_accelerator_history": has_accelerator_history,
             "pitch_filename": pitch.filename,
             "pitch_content_type": pitch.content_type,
         }.items()
-        if value is not None
+        if value is not None and value != ""
     }
     record = create_from_inbound(name.strip(), company_name.strip(), deck_text, **extra)
-    run_pipeline(record, _store)
+    await run_in_threadpool(_run_legacy_pipeline, record)
     return record.to_dict()
 
 
@@ -113,6 +173,8 @@ def list_scanner_sources() -> dict:
 
 @router.post("/scanners/run")
 def execute_scanners(payload: ScannerRunRequest) -> dict:
+    from scanners.orchestrator import run_scanners
+
     try:
         result = run_scanners(
             payload.query,
@@ -135,6 +197,10 @@ def review_scanner_signals(payload: SignalReviewRequest) -> dict:
         signal = Signal.from_dict(raw)
         if signal.signal_id not in accepted_ids:
             continue
+        if signal.source not in SUPPORTED_SOURCES:
+            raise HTTPException(status_code=422, detail=f"Unsupported scanner source: {signal.source}")
+        if not _is_valid_http_url(signal.source_url):
+            raise HTTPException(status_code=422, detail=f"Invalid signal source_url: {signal.source_url}")
         signal.status = "accepted"
         accepted.append(signal)
     _signal_store.upsert_many(accepted)
@@ -167,7 +233,7 @@ def get_dashboard_summary() -> dict:
     memo_ready = sum(1 for record in founders if bool(record.memo))
     high_confidence = sum(1 for record in founders if record.founder_score.confidence >= 0.75)
     verified_builds = sum(
-        1 for record in founders if record.build_evidence.tier == "verified_working"
+        1 for record in founders if record.build_evidence.tier == "human_verified"
     )
     verified_claims = sum(
         1

@@ -10,6 +10,7 @@ const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"]
 export const metadata: Metadata = {
   title: "The VC Brain — Investment Operating System",
   description: "Evidence-backed sourcing, diligence, investment memos, IC decisions, and portfolio monitoring in one operating system.",
+  referrer: "no-referrer",
   icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
   openGraph: {
     title: "The VC Brain",
