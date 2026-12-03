@@ -1,39 +1,76 @@
-# Free-tier deployment operating limits
+# Free-Tier Deployment & Operations Runbook (Vercel + Render Free + Supabase Free)
 
-**Checked:** 17 November 2026 against the providers' official documentation. Recheck these limits before each pilot because provider plans can change and older accounts may remain on legacy terms.
+This runbook governs the **Fast Public Beta** deployment stack: **Vercel Hobby (Next.js 16 frontend)** + **Render Free (FastAPI `/api/v1` + bounded worker Docker container)** + **Supabase Free (PostgreSQL 16 + `pgvector` + private Storage bucket)**.
 
-The Netlify Free + Render Free + Supabase Free topology is for preview and invited, non-confidential pilots only. It has no uptime, recovery-time, or recovery-point promise. Do not publish that the benchmark targets are supported by these plans. The plan's targets (25 funds, 250 users, 500,000 companies, 1,000 evaluations per day) are workload benchmarks, not provider capacity commitments.
+> [!WARNING]
+> Free tiers have no uptime, recovery-time, or recovery-point SLA. Do not advertise enterprise availability guarantees until upgraded to paid infrastructure (see Phase 6 of [FINAL_PRODUCT_PLAN.md](../FINAL_PRODUCT_PLAN.md)).
 
-## Current limits that affect this application
+## 1. Free-Tier Operating Limits & Mitigations
 
-| Provider | Current documented Free limit | Product impact |
-| --- | --- | --- |
-| Netlify | New credit-based Free teams receive 300 credits per month with a hard limit and no auto-recharge. Production deployments consume 15 credits. Web requests and bandwidth also consume credits; when exhausted, sites pause. | The Next.js site and server routes can become unavailable before the month ends. Track the team credit balance and publish only necessary production changes. |
-| Render | Free web services spin down after 15 minutes without inbound traffic and take about a minute to start again. The filesystem is ephemeral. Each workspace receives 750 free instance hours per month; exhausting the allowance suspends Free web services. | The API may have a cold-start delay; temporary uploads or local database files must never be treated as durable. Durable work belongs in PostgreSQL before the request returns. |
-| Render Postgres | Free databases are 1 GB, expire after 30 days, and have no backups. | Do not use Render Free Postgres for product data. The chosen topology uses Supabase PostgreSQL instead. |
-| Supabase | Free includes 500 MB database, 1 GB Storage, 5 GB egress, 50 MB maximum upload, and project pausing after a week of low database activity. Automatic backups and point-in-time recovery are not included. | The app's stricter 10 MB / 50 page intake limit stays in force. Reserve storage and egress at the application level, run encrypted backups outside the project, and expect the database/API/storage project to pause. |
+| Provider | Free Limit | Built-In Mitigation |
+|---|---|---|
+| **Vercel Hobby** | Serverless function timeout & hobby bandwidth limits | Next.js acts purely as a thin auth + JWT-signing BFF proxy (`frontend/`). No direct PostgreSQL connections from Next.js. |
+| **Render Free** | Spins down after 15 min idle (~30–60 s cold start); ephemeral disk; 750 free hours/month | Durable PostgreSQL job queue (`vc_jobs`) preserves checkpoints across restarts; frontend displays an automatic cold-start wake-up banner (`service_waking_up`) with backoff retry; DB pool capped at `1/6`. |
+| **Supabase Free** | 500 MB database, 1 GB Storage, 5 GB egress, pauses after 7 days inactivity, no PITR/auto-backups | Strict 10 MB / 50-page intake limit, 100-message chat retention cap per dossier, `VC_BRAIN_STORAGE_MAX_BYTES=750000000` platform ceiling, and `.github/workflows/free-tier-ops.yml` (3-day DB keep-alive + weekly GPG-encrypted DB & private-storage backups). |
 
-Sources: [Netlify credit-based plan limits](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/credit-based-pricing-plans/), [Netlify credit usage and paused projects](https://docs.netlify.com/manage/accounts-and-billing/billing/billing-for-credit-based-plans/billing-faq-for-credit-based-plans/), [Render Free limits](https://render.com/docs/free), [Supabase pricing and quotas](https://supabase.com/pricing), [Supabase Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing).
+## 2. Step-by-Step Provisioning
 
-Render explicitly says Free instances are not for production applications. Treat this topology as a preview or tightly scoped, non-confidential pilot only. Free Render services also consume shared outbound-bandwidth allowances: exhaustion can incur supplementary charges when billing permits them, or suspend services when no payment method is configured. Check the workspace usage and spend-limit settings before exposing the API to real users.
+### A. Supabase Free (Frankfurt / `eu-central-1`)
+1. Create a new Supabase project in **Frankfurt (`eu-central-1`)** with `pgvector` enabled.
+2. Create a **private** Storage bucket named `vc-brain-private-decks` with a 10 MB file size limit.
+3. In the SQL editor (as migration owner), create a dedicated restricted runtime role:
+   ```sql
+   CREATE ROLE vc_runtime LOGIN PASSWORD '<strong-runtime-password>' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+   ```
+4. Apply all migrations (`0001`–`0037`) from your workstation:
+   ```bash
+   export VC_BRAIN_MIGRATION_DATABASE_URL='postgresql://postgres:<admin-pw>@db.<project>.supabase.co:5432/postgres?sslmode=require'
+   export VC_BRAIN_RUNTIME_DB_ROLE='vc_runtime'
+   python scripts/migrate_postgres.py
+   ```
+5. Configure conservative platform spend caps (stays disabled until `--enable` is passed):
+   ```bash
+   export VC_BRAIN_BUDGET_DATABASE_URL="$VC_BRAIN_MIGRATION_DATABASE_URL"
+   python scripts/configure_platform_budget.py --daily-usd 5 --monthly-usd 25 --enable
+   ```
 
-## Before inviting a pilot organization
+### B. Render Free (Backend API + Bounded Worker)
+1. Connect the repository using [render.yaml](../../render.yaml) (Docker runtime from `docker/api.Dockerfile`, region `frankfurt`, health check `/health`).
+2. Set required secrets in Render:
+   - `VC_BRAIN_DATABASE_URL`: `postgresql://vc_runtime:<runtime-pw>@db.<project>.supabase.co:5432/postgres?sslmode=require`
+   - `VC_BRAIN_INTERNAL_JWT_SECRET`: 32+ byte random secret (must match Vercel)
+   - `VC_BRAIN_ALLOWED_ORIGINS`: `https://<your-app>.vercel.app`
+   - `VC_BRAIN_WEB_BASE_URL`: `https://<your-app>.vercel.app`
+   - `VC_BRAIN_SUPABASE_URL` & `VC_BRAIN_SUPABASE_SERVICE_KEY` (server-only, never expose to Vercel/browser)
+   - `VC_BRAIN_STORAGE_MAX_BYTES`: `750000000` (leaves headroom under Supabase's 1 GB limit)
+   - `VC_BRAIN_WEBHOOK_ENCRYPTION_KEY`: Fernet key (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
+   - `VC_BRAIN_RUN_BOUNDED_WORKER`: `true` (leave `VC_BRAIN_WORKER_ORGANIZATION_IDS` blank for dynamic multi-tenant discovery)
+   - `OPENAI_API_KEY`, `TAVILY_API_KEY`, `VC_BRAIN_EVALUATION_RESERVATION_USD`, `VC_BRAIN_OPENAI_INPUT_USD_PER_1M`, `VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M`, `VC_BRAIN_TAVILY_USD_PER_SEARCH`
+   - Optional: `RESEND_API_KEY` & `VC_BRAIN_EMAIL_FROM` for magic sign-in links
 
-1. Confirm each provider account's plan type and current included quota. Netlify accounts created before 4 September 2025 may still use legacy terms; review the actual account's billing page rather than assuming the credit-based limits apply.
-2. Select Frankfurt for Supabase database and private object storage. Verify the actual project region and record any provider processing locations separately in the intake disclosure.
-3. Keep provider spending disabled until platform and organization caps, provider unit prices, object reservations, and the worker organization allowlist have been reviewed.
-4. Keep automatic recharge/top-ups disabled. Do not attach or authorize a payment method as a deployment side effect. If the operator intentionally moves to a paid tier later, review and approve that change separately.
-5. Exercise the encrypted database backup and private-object backup against the intended external destination; restore both into isolated targets and check that record references and object checksums agree before accepting confidential data.
-6. Verify that organization-scoped uploads remain within the operator's conservative storage ceiling, which must be set below the provider quota to leave room for exports, derived pages, and operational overhead.
-7. Send a test notification to an organization-controlled Slack workspace, then verify delivery, failure visibility, retry, and the minimum-metadata payload.
-8. Verify the user-facing cold-start, pause, timeout, and reconnect states while a durable job is queued or running. A sleeping service can delay the job; it must not erase its checkpoints.
+### C. Vercel (Next.js Frontend)
+1. Import the repository into Vercel (uses [vercel.json](../../vercel.json) targeting `frontend/`).
+2. Set required environment variables in Vercel:
+   - `VC_BRAIN_BACKEND_URL`: `https://<your-service>.onrender.com`
+   - `VC_BRAIN_INTERNAL_JWT_SECRET`: exact match with Render
+   - `AUTH_SECRET`: 32+ byte random secret
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOW_ANY_ACCOUNT=true`
+   - Optional: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID=common`
 
-## Routine operator checks
+### D. GitHub Actions Operations Secrets
+Add these repository secrets so `.github/workflows/free-tier-ops.yml` keeps Supabase awake and produces weekly encrypted GPG backups:
+- `VC_BRAIN_DATABASE_URL` (restricted runtime connection for keep-alive `SELECT 1`)
+- `VC_BRAIN_BACKUP_DATABASE_URL` (privileged backup connection)
+- `VC_BRAIN_BACKUP_GPG_PUBLIC_KEY` (ASCII-armored public key) & `VC_BRAIN_BACKUP_GPG_RECIPIENT`
+- `VC_BRAIN_SUPABASE_URL` & `VC_BRAIN_SUPABASE_SERVICE_KEY`
 
-- Review provider usage and remaining quota weekly during an invited pilot and before every release. Netlify credit exhaustion can pause all sites on the team. Render's included outbound bandwidth is shared at workspace level; exhaustion can trigger supplementary charges or service suspension depending on billing configuration. Keep product-level provider caps separate from hosting spend limits.
-- Review Supabase database, Storage, and egress usage. Keep application thresholds below the provider limits and pause new ingestion before a quota breach; existing authorized research should remain readable whenever the service is reachable.
-- Check API readiness and the oldest queued job after a cold start. Confirm that scheduled watchlist scans remain due in PostgreSQL and that a delayed worker resumes them.
-- Produce fresh encrypted database and private-object archives on an operator-owned schedule. Free provider plans do not supply the paired backup-and-restore guarantee required for confidential pilot data.
-- Re-run the isolated restore exercise after schema changes, storage adapter changes, or changes to retention/deletion logic.
+## 3. Fast Public Beta Launch Gate Checklist
 
-The repository's local benchmarks do not measure these hosted quotas, cold-start time, external bandwidth billing, live object-store behavior, or combined API/worker capacity. Report those as unmeasured until exercised on the actual provider accounts.
+Complete all six checks against the live Vercel + Render + Supabase deployment before sharing the URL publicly:
+
+- [ ] **1. Live Auth & Multi-Tenant Isolation**: Sign up two separate accounts (Google + Email/Magic Link), create two self-serve workspaces via the onboarding wizard, and confirm zero cross-tenant visibility.
+- [ ] **2. Live Private Deck Pipeline**: Upload a multi-page PDF pitch deck (text + image page) → verify private Supabase upload, OCR/visual page extraction, 5-minute signed download link, and storage quota accounting.
+- [ ] **3. Live AI & Search End-to-End**: Run one full evaluation (OpenAI + Tavily), one Investor Chat question, one Natural-Language Search, and one Semantic Search; verify settled spend matches provider dashboards.
+- [ ] **4. Live Slack Alert Delivery**: Configure a real Slack incoming webhook in an org, trigger a watchlist/metric alert, confirm minimal-metadata message delivery, and verify retry recovery.
+- [ ] **5. Encrypted Backup & Restore Drill**: Trigger `.github/workflows/free-tier-ops.yml`, download the encrypted `.dump.gpg` archive, decrypt locally, and restore into a fresh disposable PostgreSQL 16 database verifying row counts and RLS.
+- [ ] **6. Full CI Green**: All GitHub Actions CI checks pass on `main` (Python pytest + OCR, PostgreSQL 16 forced-RLS smoke, OpenAPI drift check, ESLint + Next.js build + full Playwright E2E suite).

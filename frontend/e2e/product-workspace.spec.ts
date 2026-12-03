@@ -693,7 +693,7 @@ test("clears private workspace state when membership is revoked during a source 
 
   await page.getByRole("textbox", { name: "Sourcing query" }).fill("private company signal");
   await page.getByRole("button", { name: "Preview sources" }).click();
-  await expect(page.getByText("No team access yet")).toBeVisible({ timeout: 7000 });
+  await expect(page.getByRole("heading", { name: "Create your venture workspace" })).toBeVisible({ timeout: 7000 });
   await expect(page).not.toHaveURL(/organizationId=org-e2e/);
 });
 

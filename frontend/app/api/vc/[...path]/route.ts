@@ -100,6 +100,7 @@ async function proxy(request: Request, context: RouteContext) {
       headers,
       body: ["GET", "HEAD"].includes(request.method) ? undefined : await request.arrayBuffer(),
       redirect: "manual",
+      signal: AbortSignal.timeout(45_000),
     });
     const responseHeaders = new Headers();
     const responseType = response.headers.get("content-type");
@@ -119,7 +120,13 @@ async function proxy(request: Request, context: RouteContext) {
     }
     return new Response(response.body, { status: response.status, headers: responseHeaders });
   } catch {
-    return Response.json({ error: "Analysis service unavailable" }, { status: 502 });
+    return Response.json(
+      {
+        error: "service_waking_up",
+        detail: "The analysis service is waking up or temporarily unavailable. Please retry in a few seconds.",
+      },
+      { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
+    );
   }
 }
 

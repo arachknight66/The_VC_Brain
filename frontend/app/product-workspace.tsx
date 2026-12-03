@@ -112,6 +112,9 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   const [selectedCompany, setSelectedCompany] = useState<Dossier | null>(null);
   const [artifactFocus, setArtifactFocus] = useState<{ artifactId: string; page: number; nonce: number } | null>(null);
   const [loadingOrganizations, setLoadingOrganizations] = useState(true);
+  const [wakingUp, setWakingUp] = useState(false);
+  const wakeRetryCount = useRef(0);
+  const wakeTimerRef = useRef<number | null>(null);
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [loadingDossier, setLoadingDossier] = useState(false);
   const [pageError, setPageError] = useState("");
@@ -330,6 +333,22 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         setPageError("");
         return;
       }
+      if (response.status === 503 && data.error === "service_waking_up") {
+        setWakingUp(true);
+        setPageError("");
+        if (wakeRetryCount.current < 4) {
+          wakeRetryCount.current += 1;
+          const retryMs = Math.min(8000, 1500 * wakeRetryCount.current);
+          if (wakeTimerRef.current) window.clearTimeout(wakeTimerRef.current);
+          wakeTimerRef.current = window.setTimeout(() => void loadOrganizations(organizationId), retryMs);
+        } else {
+          setWakingUp(false);
+          setPageError(data.detail || "The workspace engine is still waking up. Click Retry in a few seconds.");
+        }
+        return;
+      }
+      wakeRetryCount.current = 0;
+      setWakingUp(false);
       if (!response.ok) throw Object.assign(new Error(data.error || "Workspace access is unavailable."), { status: response.status });
       setOrganizations(data.organizations ?? []);
       setOrganization(data.organization);
@@ -1409,8 +1428,9 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
 
     {organizations.length > 0 && !organization && !loadingOrganizations && <section className="product-org-picker"><span className="section-kicker">Pick your workspace</span><p>You belong to more than one investment team. Choose where this research should live.</p><div>{organizations.map((item) => <button key={item.id} className="org-choice" onClick={() => void loadOrganizations(item.id)}><BriefcaseBusiness size={18} /><span>{item.name}</span><ArrowUpRight size={16} /></button>)}</div></section>}
 
-    {loadingOrganizations && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={18} />Checking your private workspace…</section>}
-    {!loadingOrganizations && !organization && !organizations.length && !pageError && (
+    {loadingOrganizations && !wakingUp && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={18} />Checking your private workspace…</section>}
+    {wakingUp && <section className="product-state-card" role="status" aria-live="polite"><LoaderCircle className="spin" size={18} /><div><strong>Waking up workspace engine (~30–60 s)…</strong><p>The free-tier API spins down when idle. Retrying automatically — no saved work is lost.</p></div><button type="button" className="secondary-button" onClick={() => { wakeRetryCount.current = 0; void loadOrganizations(); }}>Retry now</button></section>}
+    {!loadingOrganizations && !wakingUp && !organization && !organizations.length && !pageError && (
       <OnboardingWizard
         userEmail={currentUser.email}
         onCreated={(data) => {

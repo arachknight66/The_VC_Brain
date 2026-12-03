@@ -1,0 +1,116 @@
+name: Free-Tier Operations (Keep-Alive & Encrypted Backups)
+
+on:
+  schedule:
+    # Lightweight DB keep-alive every 3 days at 04:00 UTC to prevent Supabase Free 7-day auto-pause.
+    - cron: '0 4 */3 * *'
+    # Weekly GPG-encrypted PostgreSQL & private deck backup every Sunday at 03:00 UTC.
+    - cron: '0 3 * * 0'
+  workflow_dispatch:
+    inputs:
+      run_backup:
+        description: 'Run encrypted PostgreSQL and private-storage backup'
+        type: boolean
+        default: true
+
+jobs:
+  supabase-keepalive:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - name: Check secret configuration
+        id: check
+        env:
+          DB_URL: ${{ secrets.VC_BRAIN_DATABASE_URL }}
+        run: |
+          if [ -n "$DB_URL" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "VC_BRAIN_DATABASE_URL secret is not set; skipping keep-alive."
+          fi
+
+      - name: Run lightweight SELECT 1 keep-alive
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VC_BRAIN_DATABASE_URL: ${{ secrets.VC_BRAIN_DATABASE_URL }}
+        run: |
+          python3 -m pip install --quiet 'psycopg[binary]>=3.2,<4'
+          python3 - <<'PY'
+          import os, psycopg
+          with psycopg.connect(os.environ["VC_BRAIN_DATABASE_URL"], connect_timeout=10) as conn:
+              val = conn.execute("SELECT 1").fetchone()[0]
+              assert val == 1
+          print("Supabase PostgreSQL keep-alive succeeded.")
+          PY
+
+  encrypted-weekly-backup:
+    runs-on: ubuntu-latest
+    if: >
+      (github.event_name == 'schedule' && github.event.schedule == '0 3 * * 0')
+      || (github.event_name == 'workflow_dispatch' && inputs.run_backup == true)
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check backup secrets
+        id: check
+        env:
+          BACKUP_DB: ${{ secrets.VC_BRAIN_BACKUP_DATABASE_URL }}
+          GPG_PUB: ${{ secrets.VC_BRAIN_BACKUP_GPG_PUBLIC_KEY }}
+          GPG_RECIPIENT: ${{ secrets.VC_BRAIN_BACKUP_GPG_RECIPIENT }}
+        run: |
+          if [ -n "$BACKUP_DB" ] && [ -n "$GPG_PUB" ] && [ -n "$GPG_RECIPIENT" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Backup secrets not configured; skipping encrypted backup."
+          fi
+
+      - name: Install PostgreSQL 16 client, GnuPG, and Python deps
+        if: steps.check.outputs.configured == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends postgresql-client gnupg
+          python3 -m pip install --quiet -r requirements-api.txt
+
+      - name: Import backup GPG public key
+        if: steps.check.outputs.configured == 'true'
+        env:
+          GPG_PUB: ${{ secrets.VC_BRAIN_BACKUP_GPG_PUBLIC_KEY }}
+        run: |
+          printf '%s\n' "$GPG_PUB" | gpg --batch --import
+
+      - name: Run encrypted PostgreSQL backup
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VC_BRAIN_BACKUP_DATABASE_URL: ${{ secrets.VC_BRAIN_BACKUP_DATABASE_URL }}
+          VC_BRAIN_BACKUP_GPG_RECIPIENT: ${{ secrets.VC_BRAIN_BACKUP_GPG_RECIPIENT }}
+          VC_BRAIN_BACKUP_DIR: backups
+        run: bash scripts/backup_postgres.sh
+
+      - name: Run encrypted private storage backup (when Supabase Storage is configured)
+        if: steps.check.outputs.configured == 'true'
+        env:
+          VC_BRAIN_BACKUP_DATABASE_URL: ${{ secrets.VC_BRAIN_BACKUP_DATABASE_URL }}
+          VC_BRAIN_BACKUP_GPG_RECIPIENT: ${{ secrets.VC_BRAIN_BACKUP_GPG_RECIPIENT }}
+          VC_BRAIN_SUPABASE_URL: ${{ secrets.VC_BRAIN_SUPABASE_URL }}
+          VC_BRAIN_SUPABASE_SERVICE_KEY: ${{ secrets.VC_BRAIN_SUPABASE_SERVICE_KEY }}
+          VC_BRAIN_STORAGE_BUCKET: ${{ secrets.VC_BRAIN_STORAGE_BUCKET || 'vc-brain-private-decks' }}
+          VC_BRAIN_BACKUP_DIR: backups
+        run: |
+          if [ -n "$VC_BRAIN_SUPABASE_URL" ] && [ -n "$VC_BRAIN_SUPABASE_SERVICE_KEY" ]; then
+            python3 scripts/backup_private_storage.py --output-dir backups
+          else
+            echo "Supabase Storage secrets unset; skipping private-object archive."
+          fi
+
+      - name: Upload encrypted backup artifacts (30-day retention)
+        if: steps.check.outputs.configured == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: vc-brain-encrypted-backups-${{ github.run_id }}
+          path: |
+            backups/*.gpg
+            backups/*.sha256
+          retention-days: 30
+          if-no-files-found: error

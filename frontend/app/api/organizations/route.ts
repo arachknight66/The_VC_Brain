@@ -36,7 +36,17 @@ export async function GET(request: Request) {
       headers: { authorization: `Bearer ${assertion}`, accept: "application/json" },
       cache: "no-store",
       redirect: "manual",
+      signal: AbortSignal.timeout(25_000),
     });
+    if ([502, 503, 504].includes(upstream.status)) {
+      return Response.json(
+        {
+          error: "service_waking_up",
+          detail: "The workspace engine is waking up from sleep (~30–60 s). Retrying shortly…",
+        },
+        { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
+      );
+    }
     const payload = await upstream.json().catch(() => ({}));
     const body = payload?.detail && typeof payload.detail === "object"
       ? payload.detail
@@ -50,7 +60,13 @@ export async function GET(request: Request) {
     }
     return response;
   } catch {
-    return Response.json({ error: "Organization service unavailable" }, { status: 502, headers: { "cache-control": "no-store" } });
+    return Response.json(
+      {
+        error: "service_waking_up",
+        detail: "The workspace engine is waking up or temporarily unreachable. Retrying shortly…",
+      },
+      { status: 503, headers: { "cache-control": "no-store", "retry-after": "5" } },
+    );
   }
 }
 

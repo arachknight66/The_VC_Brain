@@ -82,3 +82,39 @@ test("anonymous sign-in landing page exposes Google and Email authentication opt
   await expect(page.getByLabel("Password")).toBeVisible();
   await context.close();
 });
+
+test("cold-start wake-up banner appears on 503 service_waking_up and recovers automatically", async ({ page }) => {
+  let attempts = 0;
+  await page.route("**/api/organizations**", async (route) => {
+    attempts += 1;
+    if (attempts === 1) {
+      return route.fulfill({
+        status: 503,
+        json: { error: "service_waking_up", detail: "The workspace engine is waking up from sleep (~30–60 s)." },
+      });
+    }
+    return route.fulfill({
+      json: {
+        organization: { id: "org_wake", name: "Wake Fund", deletion_status: "active", purge_after: null },
+        organizations: [{ id: "org_wake", name: "Wake Fund", deletion_status: "active", purge_after: null }],
+        role: "member",
+      },
+    });
+  });
+  await page.route("**/api/vc/api/v1/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/companies/search")) return route.fulfill({ json: { results: [], next_cursor: null } });
+    if (path.endsWith("/jobs")) return route.fulfill({ json: { jobs: [] } });
+    if (path.endsWith("/watchlists")) return route.fulfill({ json: { watchlists: [] } });
+    if (path.endsWith("/signals")) return route.fulfill({ json: { signals: [] } });
+    if (path.endsWith("/saved-searches")) return route.fulfill({ json: { saved_searches: [] } });
+    if (path.endsWith("/members")) return route.fulfill({ json: { members: [] } });
+    if (path.endsWith("/notifications")) return route.fulfill({ json: { notifications: [] } });
+    if (path.endsWith("/integrations/slack")) return route.fulfill({ json: { configured: false } });
+    return route.fulfill({ json: {} });
+  });
+
+  await page.goto("/");
+  await expect(page.getByText("Waking up workspace engine (~30–60 s)…")).toBeVisible();
+  await expect(page.getByText("Wake Fund · private research")).toBeVisible({ timeout: 6000 });
+});
