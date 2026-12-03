@@ -43,8 +43,9 @@ test("defines layered theme and component tokens for the expressive workspace", 
 test("declares the multi-provider sign-in boundary for anonymous users", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const landing = await readFile(new URL("../features/landing/landing-page.tsx", import.meta.url), "utf8");
+  const productTour = await readFile(new URL("../features/landing/product-tour.tsx", import.meta.url), "utf8");
   const signInPanel = await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8");
-  const landingSurface = `${page}\n${landing}`;
+  const landingSurface = `${page}\n${landing}\n${productTour}`;
   assert.match(landingSurface, /The VC Brain/);
   assert.match(landingSurface, /Start a workspace/);
   assert.match(signInPanel, /Continue with Google/);

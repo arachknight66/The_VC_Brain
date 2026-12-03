@@ -10,6 +10,13 @@
   border: 1px solid rgba(11, 22, 40, 0.12);
 }
 
+.panelBare {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
 .oauthRow {
   display: flex;
   flex-direction: column;

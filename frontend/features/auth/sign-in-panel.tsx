@@ -6,24 +6,30 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./sign-in-panel.module.css";
 
-type AuthMode = "magic" | "signin" | "signup";
+export type AuthMode = "magic" | "signin" | "signup";
 
 export function SignInPanel({
   googleHref,
   microsoftHref,
   microsoftEnabled,
+  initialMode = "magic",
+  authError,
+  bare = false,
 }: {
   googleHref: string;
   microsoftHref: string;
   microsoftEnabled: boolean;
+  initialMode?: AuthMode;
+  authError?: string;
+  bare?: boolean;
 }) {
   const router = useRouter();
-  const [mode, setMode] = useState<AuthMode>("magic");
+  const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(authError ?? "");
   const [status, setStatus] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
 
@@ -74,7 +80,7 @@ export function SignInPanel({
   };
 
   return (
-    <div className={styles.panel}>
+    <div className={bare ? `${styles.panel} ${styles.panelBare}` : styles.panel}>
       <div className={styles.oauthRow}>
         <Link prefetch={false} className={`primary-button ${styles.oauthButton}`} href={googleHref}>
           Continue with Google

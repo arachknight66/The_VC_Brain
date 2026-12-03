@@ -76,20 +76,36 @@ test("anonymous landing page renders interactive dossier preview, workflow, plan
   await expect(page.getByText("Illustrative dossier · not live research")).toBeVisible();
 
   const dossierTabs = page.getByRole("tablist", { name: "Dossier views" });
-  await dossierTabs.getByRole("tab", { name: "Decision Lab" }).click();
+  await dossierTabs.getByRole("tab", { name: /Signal sourcing/ }).click();
+  await expect(page.getByText("4 automated scanners · live triage")).toBeVisible();
+  await dossierTabs.getByRole("tab", { name: /Investor Chat/ }).click();
+  await expect(page.getByText("Zero forced verdict", { exact: true })).toBeVisible();
+  await dossierTabs.getByRole("tab", { name: /Decision Lab/ }).click();
   await expect(page.getByLabel("Conviction weight")).toBeVisible();
-  await dossierTabs.getByRole("tab", { name: "IC memo" }).click();
+  await dossierTabs.getByRole("tab", { name: /IC memo/ }).click();
   await expect(page.getByText("Investment Committee Memo · v3")).toBeVisible();
 
   await expect(page.getByRole("heading", { name: "Transparent workspace tiers" })).toBeVisible();
-  await expect(page.getByRole("link", { name: /Continue with Google/ }).first()).toBeVisible();
-  await expect(page.getByRole("button", { name: "Magic link" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Create account" })).toBeVisible();
-  await page.getByRole("button", { name: "Create account" }).click();
-  await expect(page.getByLabel("Full name")).toBeVisible();
-  await expect(page.getByLabel("Work email")).toBeVisible();
-  await expect(page.getByLabel("Password")).toBeVisible();
+  await page.getByRole("button", { name: "Monthly preview" }).click();
+  await expect(page.getByText("$99")).toBeVisible();
+
+  await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+  const authDialog = page.getByRole("dialog", { name: "Sign in to The VC Brain" });
+  await expect(authDialog).toBeVisible();
+  await expect(authDialog.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
+  await expect(authDialog.getByRole("button", { name: "Magic link", exact: true })).toBeVisible();
+  await expect(authDialog.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(authDialog.getByRole("button", { name: "Create account", exact: true })).toBeVisible();
+  await authDialog.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(authDialog.getByLabel("Full name")).toBeVisible();
+  await expect(authDialog.getByLabel("Work email")).toBeVisible();
+  await expect(authDialog.getByLabel("Password")).toBeVisible();
+  await authDialog.getByRole("button", { name: "Close sign-in dialog" }).click();
+  await expect(authDialog).toHaveCount(0);
+
+  await page.goto("/login");
+  await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
   await context.close();
 });
 

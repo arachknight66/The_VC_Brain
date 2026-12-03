@@ -1,8 +1,15 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
+
+const plusJakarta = Plus_Jakarta_Sans({
+  variable: "--font-display",
+  subsets: ["latin"],
+  weight: ["500", "600", "700", "800"],
+  display: "swap",
+});
 
 const plexSans = IBM_Plex_Sans({
   variable: "--font-plex-sans",
@@ -47,7 +54,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${plexSans.variable} ${plexMono.variable} ${instrumentSerif.variable}`}>
+      <body className={`${plusJakarta.variable} ${plexSans.variable} ${plexMono.variable} ${instrumentSerif.variable}`}>
         {children}
         <Analytics />
         <SpeedInsights />

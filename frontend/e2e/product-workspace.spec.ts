@@ -8,7 +8,8 @@ test("keeps explicit guest review access on loopback and rejects a public forwar
     await page.goto("/");
     await expect(page.locator(".landing-shell")).toBeVisible();
     await expect(page.locator(".product-shell")).toHaveCount(0);
-    await expect(page.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
+    await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
+    await expect(page.getByRole("dialog").getByRole("link", { name: /Continue with Google/ })).toBeVisible();
   }
 });
 

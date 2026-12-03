@@ -114,6 +114,26 @@ test("landing page visual baseline · light", async ({ browser }) => {
   await context.close();
 });
 
+test("login page visual baseline · light", async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+    deviceScaleFactor: 1,
+    reducedMotion: "reduce",
+    extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" },
+  });
+  const page = await context.newPage();
+  await page.goto("/login");
+  await page.evaluate(() => document.fonts.ready);
+  await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
+  await expect(page).toHaveScreenshot("login-page-light.png", {
+    fullPage: true,
+    animations: "disabled",
+    caret: "hide",
+    scale: "css",
+  });
+  await context.close();
+});
+
 test("onboarding wizard visual baseline · light", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("vc-brain-theme", "light");
