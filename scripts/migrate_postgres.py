@@ -125,6 +125,7 @@ def main() -> None:
             "vc_tracked_metrics", "vc_metric_observations",
             "vc_organization_subscriptions", "vc_subscription_upgrade_requests",
             "vc_company_chat_messages",
+            "vc_organization_sso_configs", "vc_metric_extraction_suggestions",
         ]
         connection.execute(
             sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(runtime_role))
@@ -160,6 +161,10 @@ def main() -> None:
                 privileges = "SELECT, INSERT, UPDATE"
             elif table_name == "vc_subscription_upgrade_requests":
                 privileges = "SELECT, INSERT"
+            elif table_name == "vc_organization_sso_configs":
+                privileges = "SELECT, INSERT, UPDATE, DELETE"
+            elif table_name == "vc_metric_extraction_suggestions":
+                privileges = "SELECT, INSERT, UPDATE"
             elif table_name == "vc_metric_observations":
                 privileges = (
                     "SELECT, INSERT, UPDATE "
@@ -191,6 +196,7 @@ def main() -> None:
             "vc_user_credentials",
             "vc_user_oauth_identities",
             "vc_auth_email_tokens",
+            "vc_billing_webhook_events",
         ):
             connection.execute(
                 sql.SQL("REVOKE ALL PRIVILEGES ON TABLE {} FROM PUBLIC, {}").format(
@@ -250,6 +256,7 @@ def main() -> None:
             "vc_consume_auth_email_token(text, text)",
             "vc_create_self_serve_organization(text, text, text, text, text, text, text, integer)",
             "vc_list_worker_candidate_organizations(integer)",
+            "vc_apply_subscription_billing_event(text, text, text, text, text, text, text, text)",
         ):
             connection.execute(
                 sql.SQL("GRANT EXECUTE ON FUNCTION " + fn_signature + " TO {}").format(

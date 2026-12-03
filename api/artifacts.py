@@ -104,7 +104,44 @@ def extract_uploaded_document(filename: str, content_type: str, data: bytes) -> 
     )
 
 
+def _extract_pdf_pages_remote(data: bytes, service_url: str, token: str) -> list[dict[str, int | str]]:
+    import httpx
+
+    base = service_url.strip().rstrip("/")
+    if not base.startswith(("http://", "https://")):
+        base = f"http://{base}"
+    try:
+        response = httpx.post(
+            f"{base}/extract",
+            headers={"X-PDF-Service-Token": token},
+            files={"file": ("pitch.pdf", data, "application/pdf")},
+            timeout=35.0,
+        )
+    except httpx.HTTPError as exc:
+        raise ArtifactInputError("Isolated PDF parser service is temporarily unavailable.") from exc
+    if response.status_code == 503:
+        raise ArtifactExtractionBusy("PDF extraction is temporarily at capacity. Retry shortly.")
+    if response.status_code == 413:
+        raise ArtifactInputError("Pitch files must be 10 MB or smaller")
+    if response.status_code != 200:
+        detail = None
+        try:
+            detail = response.json().get("detail")
+        except Exception:
+            detail = None
+        raise ArtifactInputError(detail or "Could not read this PDF. Try exporting a fresh, unlocked copy.")
+    payload = response.json()
+    pages = payload.get("pages") if isinstance(payload, dict) else None
+    if not isinstance(pages, list) or len(pages) > MAX_PDF_PAGES:
+        raise ArtifactInputError("PDF extraction returned an invalid result")
+    return pages
+
+
 def _extract_pdf_pages(data: bytes) -> list[dict[str, int | str]]:
+    remote_url = os.getenv("VC_BRAIN_PDF_SERVICE_URL", "").strip()
+    remote_token = os.getenv("VC_BRAIN_PDF_SERVICE_TOKEN", "").strip()
+    if remote_url and remote_token:
+        return _extract_pdf_pages_remote(data, remote_url, remote_token)
     if not _pdf_extraction_slots.acquire(blocking=False):
         raise ArtifactExtractionBusy("PDF extraction is temporarily at capacity. Retry shortly.")
     try:

@@ -277,6 +277,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/companies/{company_id}/metric-suggestions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Metric Suggestions
+         * @description List pending and reviewed automated metric extraction suggestions for a company.
+         */
+        get: operations["list_metric_suggestions_api_v1_companies__company_id__metric_suggestions_get"];
+        put?: never;
+        /**
+         * Extract Metric Suggestions
+         * @description Scan persisted evidence excerpts for candidate financial/traction metrics awaiting human review.
+         */
+        post: operations["extract_metric_suggestions_api_v1_companies__company_id__metric_suggestions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/companies/{company_id}/metric-suggestions/{suggestion_id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Metric Suggestion
+         * @description Human review gate for an extracted metric suggestion (accept or dismiss).
+         */
+        post: operations["review_metric_suggestion_api_v1_companies__company_id__metric_suggestions__suggestion_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/companies/{company_id}/notes": {
         parameters: {
             query?: never;
@@ -514,6 +558,34 @@ export interface paths {
         post?: never;
         /** Delete Slack Integration */
         delete: operations["delete_slack_integration_api_v1_integrations_slack_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/integrations/sso": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sso Integration
+         * @description Read Enterprise OIDC/SAML SSO configuration metadata (admin-only, never returns secrets).
+         */
+        get: operations["get_sso_integration_api_v1_integrations_sso_get"];
+        /**
+         * Upsert Sso Integration
+         * @description Save Enterprise OIDC/SAML SSO configuration with encrypted secret storage.
+         */
+        put: operations["upsert_sso_integration_api_v1_integrations_sso_put"];
+        post?: never;
+        /**
+         * Delete Sso Integration
+         * @description Remove Enterprise SSO configuration for this organization.
+         */
+        delete: operations["delete_sso_integration_api_v1_integrations_sso_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -994,6 +1066,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Subscription Checkout
+         * @description Create a Stripe Checkout session when live billing is explicitly enabled.
+         */
+        post: operations["start_subscription_checkout_api_v1_subscription_checkout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Subscription Portal
+         * @description Create a Stripe Customer Portal session when live billing is enabled.
+         */
+        post: operations["start_subscription_portal_api_v1_subscription_portal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subscription/upgrade-request": {
         parameters: {
             query?: never;
@@ -1083,6 +1195,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/webhooks/stripe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stripe Webhook
+         * @description Verify and idempotently apply signed Stripe subscription webhooks (opt-in).
+         */
+        post: operations["stripe_webhook_api_v1_webhooks_stripe_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -1158,6 +1290,14 @@ export interface components {
             sector?: string | null;
             /** Stage */
             stage?: string | null;
+        };
+        /** CheckoutSessionRequest */
+        CheckoutSessionRequest: {
+            /**
+             * Plan Code
+             * @enum {string}
+             */
+            plan_code: "pro" | "team";
         };
         /** CompanyChatRequest */
         CompanyChatRequest: {
@@ -1385,6 +1525,14 @@ export interface components {
              */
             status: "accepted" | "rejected";
         };
+        /** MetricSuggestionReview */
+        MetricSuggestionReview: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "accepted" | "dismissed";
+        };
         /** OrganizationBudgetUpdate */
         OrganizationBudgetUpdate: {
             /** Daily Limit Usd */
@@ -1552,6 +1700,28 @@ export interface components {
             query: string;
             /** Sources */
             sources: string[];
+        };
+        /** SsoConfigUpdate */
+        SsoConfigUpdate: {
+            /** Client Id */
+            client_id: string;
+            /** Client Secret */
+            client_secret?: string | null;
+            /** Email Domains */
+            email_domains?: string[];
+            /**
+             * Enabled
+             * @default false
+             */
+            enabled: boolean;
+            /** Issuer Url */
+            issuer_url: string;
+            /**
+             * Protocol
+             * @default oidc
+             * @enum {string}
+             */
+            protocol: "oidc" | "saml";
         };
         /** SubscriptionUpgradeRequestCreate */
         SubscriptionUpgradeRequestCreate: {
@@ -2146,6 +2316,110 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_metric_suggestions_api_v1_companies__company_id__metric_suggestions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    extract_metric_suggestions_api_v1_companies__company_id__metric_suggestions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_metric_suggestion_api_v1_companies__company_id__metric_suggestions__suggestion_id__review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                company_id: string;
+                suggestion_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MetricSuggestionReview"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -2779,6 +3053,81 @@ export interface operations {
         };
     };
     delete_slack_integration_api_v1_integrations_slack_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_sso_integration_api_v1_integrations_sso_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    upsert_sso_integration_api_v1_integrations_sso_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SsoConfigUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_sso_integration_api_v1_integrations_sso_delete: {
         parameters: {
             query?: never;
             header?: never;
@@ -3767,6 +4116,63 @@ export interface operations {
             };
         };
     };
+    start_subscription_checkout_api_v1_subscription_checkout_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_subscription_portal_api_v1_subscription_portal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
     create_subscription_upgrade_request_api_v1_subscription_upgrade_request_post: {
         parameters: {
             query?: never;
@@ -3953,6 +4359,39 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stripe_webhook_api_v1_webhooks_stripe_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Stripe-Signature"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
             };
             /** @description Validation Error */
             422: {

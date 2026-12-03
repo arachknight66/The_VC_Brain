@@ -1,14 +1,24 @@
 """/api/v1 subscription plans, tenant entitlements, and payment-free upgrade requests."""
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import uuid
 
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, Header, HTTPException, Request
 
+from api.billing_adapter import (
+    BillingDisabledError,
+    WebhookSignatureError,
+    create_checkout_session,
+    create_portal_session,
+    stripe_billing_enabled,
+    verify_stripe_webhook_signature,
+)
 from api.database import DatabaseUnavailable
 from api.deps import _identity, _require_admin, tenant_connection
-from api.schemas.v1 import SubscriptionUpgradeRequestCreate
+from api.schemas.v1 import CheckoutSessionRequest, SubscriptionUpgradeRequestCreate
 
 router = APIRouter()
 
@@ -231,9 +241,14 @@ def get_organization_subscription(request: Request) -> dict:
         }
     )
 
+    live_billing = stripe_billing_enabled()
     return {
-        "billing_status": "payments_coming_soon",
-        "billing_notice": "Payments are not enabled yet. You are on a preview plan with no card on file.",
+        "billing_status": "stripe_enabled" if live_billing else "payments_coming_soon",
+        "billing_notice": (
+            "Self-serve Stripe billing is enabled for this deployment."
+            if live_billing
+            else "Payments are not enabled yet. You are on a preview plan with no card on file."
+        ),
         "subscription": current,
         "usage": {
             "active_seats": active_seats,
@@ -321,3 +336,93 @@ def create_subscription_upgrade_request(
         "billing_status": "payments_coming_soon",
         "message": "Upgrade request recorded. No payment has been collected.",
     }
+
+
+@router.post("/subscription/checkout")
+def start_subscription_checkout(payload: CheckoutSessionRequest, request: Request) -> dict:
+    """Create a Stripe Checkout session when live billing is explicitly enabled."""
+    _require_admin(request)
+    identity = _identity(request)
+    base_url = (os.getenv("VC_BRAIN_WEB_BASE_URL", "").strip() or "http://localhost:3000").rstrip("/")
+    try:
+        return create_checkout_session(
+            organization_id=identity.organization_id,
+            customer_email=identity.email,
+            plan_code=payload.plan_code,
+            success_url=f"{base_url}/?organizationId={identity.organization_id}&billing=success",
+            cancel_url=f"{base_url}/?organizationId={identity.organization_id}&billing=cancelled",
+        )
+    except BillingDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/subscription/portal")
+def start_subscription_portal(request: Request) -> dict:
+    """Create a Stripe Customer Portal session when live billing is enabled."""
+    _require_admin(request)
+    identity = _identity(request)
+    if not stripe_billing_enabled():
+        raise HTTPException(status_code=503, detail="Payments are not enabled yet in this deployment.")
+    try:
+        with tenant_connection(identity.organization_id, identity.user_id) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT external_customer_id FROM vc_organization_subscriptions WHERE organization_id = %s LIMIT 1",
+                    (identity.organization_id,),
+                )
+                row = cursor.fetchone()
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if not row or not row[0]:
+        raise HTTPException(status_code=404, detail="No external billing customer is attached to this workspace yet.")
+    base_url = (os.getenv("VC_BRAIN_WEB_BASE_URL", "").strip() or "http://localhost:3000").rstrip("/")
+    try:
+        return create_portal_session(customer_id=row[0], return_url=f"{base_url}/?organizationId={identity.organization_id}")
+    except BillingDisabledError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+
+@router.post("/webhooks/stripe")
+async def stripe_webhook(
+    request: Request,
+    stripe_signature: str | None = Header(default=None, alias="Stripe-Signature"),
+) -> dict:
+    """Verify and idempotently apply signed Stripe subscription webhooks (opt-in)."""
+    if not stripe_billing_enabled():
+        raise HTTPException(status_code=503, detail="Stripe webhook ingestion is disabled.")
+    raw = await request.body()
+    try:
+        verify_stripe_webhook_signature(raw, stripe_signature or "")
+    except WebhookSignatureError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    try:
+        event = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise HTTPException(status_code=400, detail="Malformed webhook JSON") from exc
+
+    event_id = str(event.get("id") or "")
+    event_type = str(event.get("type") or "")
+    obj = (event.get("data") or {}).get("object") or {}
+    metadata = obj.get("metadata") or {}
+    org_id = metadata.get("organization_id") or obj.get("client_reference_id")
+    plan_code = metadata.get("plan_code")
+    if event_type == "customer.subscription.deleted":
+        plan_code = "free"
+    status_value = "active" if event_type != "customer.subscription.deleted" else "active"
+    customer_id = obj.get("customer")
+    subscription_id = obj.get("subscription") or (obj.get("id") if event_type.startswith("customer.subscription.") else None)
+    digest = hashlib.sha256(raw).hexdigest()
+
+    try:
+        with tenant_connection("billing-webhook", "stripe-webhook") as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "SELECT vc_apply_subscription_billing_event(%s, %s, %s, %s, %s, %s, %s, %s)",
+                    (event_id, event_type, org_id, plan_code, status_value, customer_id, subscription_id, digest),
+                )
+                applied = bool(cursor.fetchone()[0])
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+
+    return {"received": True, "event_id": event_id, "applied": applied}

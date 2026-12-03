@@ -1,0 +1,95 @@
+# Paid SLA Commercial GA Blueprint (Phase 6 Track B)
+# Separates Web API, Dedicated Background Worker, and Private Network-Isolated PDF/OCR Parser.
+services:
+  - type: web
+    name: vc-brain-api-prod
+    runtime: docker
+    plan: standard
+    region: frankfurt
+    dockerfilePath: ./docker/api.Dockerfile
+    dockerContext: .
+    healthCheckPath: /ready
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VC_BRAIN_RUN_BOUNDED_WORKER
+        value: "false"
+      - key: VC_BRAIN_DB_POOL_MIN_SIZE
+        value: "2"
+      - key: VC_BRAIN_DB_POOL_MAX_SIZE
+        value: "20"
+      - key: VC_BRAIN_STORAGE_BUCKET
+        value: vc-brain-private-decks
+      - key: VC_BRAIN_STORAGE_MAX_BYTES
+        value: "53687091200"
+      - key: VC_BRAIN_STRIPE_ENABLED
+        value: "false"
+      - key: VC_BRAIN_PDF_SERVICE_URL
+        fromService:
+          type: pserv
+          name: vc-brain-pdf-parser
+          property: hostport
+      - key: VC_BRAIN_PDF_SERVICE_TOKEN
+        sync: false
+      - key: VC_BRAIN_DATABASE_URL
+        sync: false
+      - key: VC_BRAIN_INTERNAL_JWT_SECRET
+        sync: false
+      - key: VC_BRAIN_ALLOWED_ORIGINS
+        sync: false
+      - key: VC_BRAIN_WEB_BASE_URL
+        sync: false
+      - key: VC_BRAIN_SUPABASE_URL
+        sync: false
+      - key: VC_BRAIN_SUPABASE_SERVICE_KEY
+        sync: false
+      - key: VC_BRAIN_WEBHOOK_ENCRYPTION_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+
+  - type: worker
+    name: vc-brain-worker-prod
+    runtime: docker
+    plan: standard
+    region: frankfurt
+    dockerfilePath: ./docker/api.Dockerfile
+    dockerContext: .
+    dockerCommand: python -m api.worker
+    autoDeploy: false
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: VC_BRAIN_DB_POOL_MIN_SIZE
+        value: "1"
+      - key: VC_BRAIN_DB_POOL_MAX_SIZE
+        value: "8"
+      - key: VC_BRAIN_DATABASE_URL
+        sync: false
+      - key: VC_BRAIN_SUPABASE_URL
+        sync: false
+      - key: VC_BRAIN_SUPABASE_SERVICE_KEY
+        sync: false
+      - key: VC_BRAIN_WEBHOOK_ENCRYPTION_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TAVILY_API_KEY
+        sync: false
+
+  - type: pserv
+    name: vc-brain-pdf-parser
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    dockerfilePath: ./docker/pdf-parser.Dockerfile
+    dockerContext: .
+    autoDeploy: false
+    envVars:
+      - key: PORT
+        value: "8010"
+      - key: VC_BRAIN_PDF_SERVICE_TOKEN
+        sync: false

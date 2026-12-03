@@ -68,7 +68,7 @@ async def bound_artifact_request_size(request: Request, call_next):
 @app.middleware("http")
 async def require_identity_assertion(request: Request, call_next):
     """Authenticate versioned product APIs and recheck membership on each request."""
-    if not request.url.path.startswith("/api/v1/"):
+    if not request.url.path.startswith("/api/v1/") or request.url.path == "/api/v1/webhooks/stripe":
         return await call_next(request)
 
     secret = os.getenv("VC_BRAIN_INTERNAL_JWT_SECRET", "")

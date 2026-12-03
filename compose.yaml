@@ -131,6 +131,16 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  pdf-parser:
+    profiles: ["pdf-parser"]
+    build:
+      context: .
+      dockerfile: docker/pdf-parser.Dockerfile
+    environment:
+      PORT: "8010"
+      VC_BRAIN_PDF_SERVICE_TOKEN: ${VC_BRAIN_PDF_SERVICE_TOKEN:-vcbrain-local-pdf-parser-token-change-me}
+    restart: unless-stopped
+
 volumes:
   vcbrain_postgres_data:
   vcbrain_frontend_node_modules:

@@ -542,3 +542,44 @@ class CompanyChatRequest(BaseModel):
         if not cleaned:
             raise ValueError("Question cannot be blank")
         return cleaned
+
+
+class CheckoutSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_code: Literal["pro", "team"]
+
+
+class SsoConfigUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    protocol: Literal["oidc", "saml"] = "oidc"
+    issuer_url: str = Field(min_length=8, max_length=500)
+    client_id: str = Field(min_length=2, max_length=200)
+    client_secret: str | None = Field(default=None, max_length=500)
+    email_domains: list[str] = Field(default_factory=list, max_length=10)
+    enabled: StrictBool = False
+
+    @field_validator("issuer_url")
+    @classmethod
+    def validate_issuer(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned.startswith("https://"):
+            raise ValueError("SSO issuer URL must use https://")
+        return cleaned
+
+    @field_validator("email_domains")
+    @classmethod
+    def normalize_domains(cls, domains: list[str]) -> list[str]:
+        normalized: list[str] = []
+        for domain in domains:
+            cleaned = domain.strip().lower().lstrip("@")
+            if cleaned and re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", cleaned):
+                normalized.append(cleaned)
+        return list(dict.fromkeys(normalized))
+
+
+class MetricSuggestionReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    decision: Literal["accepted", "dismissed"]

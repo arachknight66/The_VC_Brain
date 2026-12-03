@@ -372,6 +372,8 @@ def test_every_versioned_route_is_classified_as_reader_writer_admin_or_invitatio
                     classified = "_identity" in calls or "_require_admin" in calls or has_admin_guard
                 elif function.name == "accept_invitation":
                     classified = "payload.token" in source_text and "accept" in source_text
+                elif function.name == "stripe_webhook":
+                    classified = "verify_stripe_webhook_signature" in source_text
                 elif function.name in {
                     "create_organization",
                     "register_email_account",

@@ -106,6 +106,15 @@ export default async function Page({
           </article>
         ))}
       </section>
+
+      <footer className="product-footer" style={{ marginTop: 32 }}>
+        <span>The VC Brain · Evidence-grounded venture intelligence</span>
+        <span style={{ display: "inline-flex", gap: 16 }}>
+          <Link href="/legal/terms">Terms</Link>
+          <Link href="/legal/privacy">Privacy &amp; GDPR</Link>
+          <Link href="/legal/subprocessors">Subprocessors</Link>
+        </span>
+      </footer>
     </main>
   );
 }
