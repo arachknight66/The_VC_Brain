@@ -12,6 +12,7 @@ import { WatchlistChange } from "../features/monitoring/watchlist-change";
 import { TrackedMetrics } from "../features/monitoring/tracked-metrics";
 import { ProductBudget } from "../features/operations/budget-panel";
 import { ProductSlackNotifications } from "../features/operations/slack-notifications";
+import { SubscriptionPanel } from "../features/billing/subscription-panel";
 import { SemanticIndexAction, SemanticSearchPanel } from "./semantic-search-panel";
 import { DensityToggle, ThemeToggle } from "../features/workspace/preferences";
 import { OnboardingWizard } from "../features/workspace/onboarding-wizard";
@@ -1391,6 +1392,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         <DensityToggle density={density} onToggle={toggleDensity} />
         <ThemeToggle />
         <FieldGuide />
+        {organization && organization.deletion_status !== "pending" && <SubscriptionPanel organizationId={organization.id} role={role} />}
         {organizations.length > 1 && <label className="product-org-select"><span className="sr-only">Investment workspace</span><select value={organization?.id || ""} onChange={(event) => void loadOrganizations(event.target.value)}><option value="" disabled>Select workspace</option>{organizations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><ChevronDown size={14} /></label>}
         {organization && organization.deletion_status !== "pending" && <ProductSlackNotifications key={`${organization.id}:${role}`} organizationId={organization.id} role={role} readResponse={responseData} onToggle={closeOtherHeaderPopovers} />}
         {role === "admin" && organization && organization.deletion_status !== "pending" && <><ProductBudget key={organization.id} organizationId={organization.id} readResponse={responseData} /><ProductInvite organizationId={organization.id} /><ProductTeamAccess key={`team:${organization.id}`} organizationId={organization.id} /><ProductOrganizationExport key={`export:${organization.id}`} organizationId={organization.id} /><ProductOrganizationLifecycle key={`lifecycle:${organization.id}`} organization={organization} onPendingChange={onOrganizationPendingChange} /></>}

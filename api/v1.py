@@ -63,6 +63,12 @@ from api.schemas.v1 import (
     EmailLoginRequest,
     MagicLinkRequest,
     MagicLinkVerifyRequest,
+    SubscriptionUpgradeRequestCreate,
+)
+from api.routers.subscriptions import (
+    get_organization_subscription,
+    create_subscription_upgrade_request,
+    router as subscriptions_router,
 )
 from api.routers.auth import (
     register_email_account,
@@ -172,3 +178,4 @@ router.include_router(companies_router)
 router.include_router(monitoring_router)
 router.include_router(diligence_router)
 router.include_router(scenarios_router)
+router.include_router(subscriptions_router)

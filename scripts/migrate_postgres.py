@@ -123,6 +123,7 @@ def main() -> None:
             "vc_company_aliases",
             "vc_decision_scenarios",
             "vc_tracked_metrics", "vc_metric_observations",
+            "vc_organization_subscriptions", "vc_subscription_upgrade_requests",
         ]
         connection.execute(
             sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(runtime_role))
@@ -152,6 +153,10 @@ def main() -> None:
                 privileges = "SELECT, INSERT, UPDATE"
             elif table_name == "vc_tracked_metrics":
                 privileges = "SELECT, INSERT, UPDATE"
+            elif table_name == "vc_organization_subscriptions":
+                privileges = "SELECT, INSERT, UPDATE"
+            elif table_name == "vc_subscription_upgrade_requests":
+                privileges = "SELECT, INSERT"
             elif table_name == "vc_metric_observations":
                 privileges = (
                     "SELECT, INSERT, UPDATE "
@@ -164,6 +169,16 @@ def main() -> None:
                     sql.Identifier(table_name), sql.Identifier(runtime_role)
                 )
             )
+        connection.execute(
+            sql.SQL("REVOKE ALL PRIVILEGES ON TABLE vc_subscription_plans FROM PUBLIC, {}").format(
+                sql.Identifier(runtime_role)
+            )
+        )
+        connection.execute(
+            sql.SQL("GRANT SELECT ON TABLE vc_subscription_plans TO {}").format(
+                sql.Identifier(runtime_role)
+            )
+        )
         connection.execute(
             sql.SQL("REVOKE ALL PRIVILEGES ON TABLE vc_semantic_embedding_reservations FROM PUBLIC, {}").format(
                 sql.Identifier(runtime_role)

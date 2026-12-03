@@ -930,6 +930,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Organization Subscription
+         * @description Return the active organization's subscription tier, live usage, and plan catalog.
+         */
+        get: operations["get_organization_subscription_api_v1_subscription_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/upgrade-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Subscription Upgrade Request
+         * @description Record an administrator's plan-upgrade request (no payment collected yet).
+         */
+        post: operations["create_subscription_upgrade_request_api_v1_subscription_upgrade_request_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/tracked-metrics/{metric_id}/observations": {
         parameters: {
             query?: never;
@@ -1461,6 +1501,21 @@ export interface components {
             query: string;
             /** Sources */
             sources: string[];
+        };
+        /** SubscriptionUpgradeRequestCreate */
+        SubscriptionUpgradeRequestCreate: {
+            /**
+             * Note
+             * @default
+             */
+            note: string;
+            /**
+             * Requested Plan Code
+             * @enum {string}
+             */
+            requested_plan_code: "pro" | "team" | "enterprise";
+            /** Team Size Estimate */
+            team_size_estimate?: number | null;
         };
         /** TrackedMetricCreate */
         TrackedMetricCreate: {
@@ -3518,6 +3573,63 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SignalPromotionAccepted"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_organization_subscription_api_v1_subscription_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+        };
+    };
+    create_subscription_upgrade_request_api_v1_subscription_upgrade_request_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubscriptionUpgradeRequestCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
             /** @description Validation Error */
