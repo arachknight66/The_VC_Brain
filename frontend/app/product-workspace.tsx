@@ -14,7 +14,7 @@ import { ProductBudget } from "../features/operations/budget-panel";
 import { ProductSlackNotifications } from "../features/operations/slack-notifications";
 import { SubscriptionPanel } from "../features/billing/subscription-panel";
 import { SemanticIndexAction, SemanticSearchPanel } from "./semantic-search-panel";
-import { DensityToggle, ThemeToggle } from "../features/workspace/preferences";
+import { DensityToggle } from "../features/workspace/preferences";
 import { OnboardingWizard } from "../features/workspace/onboarding-wizard";
 import { BrandMark } from "../features/workspace/brand-mark";
 import { ProductInvite, ProductTeamAccess } from "../features/admin/team-access";
@@ -1472,7 +1472,6 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         </Link>
         <div className="sidebar-utility-icons">
           <DensityToggle density={density} onToggle={toggleDensity} />
-          <ThemeToggle />
         </div>
       </div>
 

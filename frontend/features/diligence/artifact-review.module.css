@@ -161,8 +161,6 @@
 
 .artifactEmpty { color: var(--muted); }
 
-:global(html[data-theme="dark"]) .pageButton[aria-current="page"] { background: var(--surface); }
-
 @media (max-width: 640px) {
   .artifactHeader { align-items: flex-start; flex-direction: column; }
   .artifactActions { justify-content: flex-start; }

@@ -37,7 +37,8 @@ test("defines layered theme and component tokens for the expressive workspace", 
   assert.match(css, /--radius-control:/);
   assert.match(css, /--button-primary-bg:\s*var\(--primitive-cobalt-600\)/);
   assert.match(css, /\.primary-button\s*\{[^}]*background:\s*var\(--button-primary-bg\)/s);
-  assert.match(css, /html\[data-theme="dark"\][\s\S]*--color-text-primary:/);
+  assert.match(css, /color-scheme:\s*light;/);
+  assert.doesNotMatch(css, /html\[data-theme="dark"\]/);
 });
 
 test("declares the multi-provider sign-in boundary for anonymous users", async () => {
