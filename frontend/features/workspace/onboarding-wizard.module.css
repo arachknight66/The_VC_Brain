@@ -12,8 +12,9 @@
 
 .inkColumn {
   padding: var(--space-8);
-  background: #0b1628;
-  color: #eef2f7;
+  background: var(--color-surface-subtle);
+  color: var(--color-text-primary);
+  border-right: 1px solid var(--color-border-subtle);
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
@@ -29,31 +30,32 @@
   font-family: var(--typeface-mono);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: #8ab4ff;
+  color: var(--color-accent);
 }
 
 .intro h2 {
   margin: 0;
-  font-family: var(--font-instrument-serif), Georgia, serif;
-  font-size: 32px;
-  font-weight: 400;
-  line-height: 1.08;
+  font-family: var(--typeface-sans);
+  font-size: 26px;
+  font-weight: 500;
+  line-height: 1.15;
   letter-spacing: -0.02em;
-  color: #ffffff;
+  color: var(--color-text-primary);
 }
 
 .intro p {
   margin: 0;
   font-size: 14px;
-  color: #93a4bc;
+  color: var(--color-text-secondary);
   line-height: 1.55;
 }
 
 .livePreview {
   padding: var(--space-4);
-  border-radius: var(--radius-control);
-  background: #101d33;
-  border: 1px solid rgba(238, 242, 247, 0.1);
+  border-radius: var(--radius-card);
+  background: var(--card-bg);
+  border: 1px solid var(--color-border-subtle);
+  box-shadow: var(--shadow-sm);
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -69,7 +71,7 @@
 .previewHead strong {
   font-size: 15px;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--color-text-primary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -78,7 +80,8 @@
 .previewHead span {
   flex: none;
   font-size: 12px;
-  color: #8ab4ff;
+  font-weight: 500;
+  color: var(--color-accent);
 }
 
 .previewMetaRow {
@@ -86,9 +89,9 @@
   justify-content: space-between;
   gap: var(--space-2);
   font-size: 12px;
-  color: #8496af;
+  color: var(--color-text-tertiary);
   padding-top: var(--space-2);
-  border-top: 1px solid rgba(238, 242, 247, 0.08);
+  border-top: 1px solid var(--color-border-subtle);
 }
 
 .previewTags {
@@ -100,9 +103,10 @@
 .previewTags span {
   padding: 2px var(--space-2);
   border-radius: var(--radius-xs);
-  background: rgba(91, 141, 239, 0.14);
-  color: #c5d9ff;
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
   font-size: 11px;
+  font-weight: 500;
 }
 
 .stepper {
@@ -125,9 +129,9 @@
   height: 24px;
   flex: none;
   border-radius: var(--radius-xs);
-  border: 1px solid rgba(238, 242, 247, 0.16);
-  background: transparent;
-  color: #8496af;
+  border: 1px solid var(--color-border-strong);
+  background: var(--card-bg);
+  color: var(--color-text-tertiary);
   display: grid;
   place-items: center;
   font-family: var(--typeface-mono);
@@ -135,52 +139,52 @@
 }
 
 .stepActive .stepDot {
-  border-color: #5b8def;
-  background: rgba(91, 141, 239, 0.18);
-  color: #8ab4ff;
+  border-color: var(--color-accent);
+  background: var(--color-accent-subtle);
+  color: var(--color-accent);
 }
 
 .stepDone .stepDot {
-  border-color: #5b8def;
-  background: #1546d6;
-  color: #ffffff;
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--button-primary-fg);
 }
 
 .stepper strong {
   display: block;
   font-size: 13px;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--color-text-primary);
 }
 
 .stepIdle strong {
-  color: #93a4bc;
+  color: var(--color-text-secondary);
 }
 
 .stepper small {
   display: block;
   font-size: 12px;
-  color: #7c8fa8;
+  color: var(--color-text-tertiary);
 }
 
 .inviteHint {
   margin-top: auto;
   padding-top: var(--space-4);
-  border-top: 1px solid rgba(238, 242, 247, 0.1);
+  border-top: 1px solid var(--color-border-subtle);
   font-size: 12px;
   line-height: 1.5;
-  color: #93a4bc;
+  color: var(--color-text-secondary);
 }
 
 .inviteHint strong {
-  color: #ffffff;
+  color: var(--color-text-primary);
   font-weight: 500;
 }
 
 .inviteHint code {
   font-family: var(--typeface-mono);
   font-size: 12px;
-  color: #c5d9ff;
+  color: var(--color-accent);
 }
 
 .formColumn {

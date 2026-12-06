@@ -124,5 +124,11 @@ export function initialMemoMarkdown(evaluation: Evaluation) {
 
 export function labelizeJob(value: string | null | undefined) {
   if (typeof value !== "string" || !value.trim()) return "Unknown";
-  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return value
+    .replaceAll("_", " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
+    .replace(/\bIc\b/g, "IC")
+    .replace(/\bAi\b/g, "AI")
+    .replace(/\bPdf\b/g, "PDF")
+    .replace(/\bOcr\b/g, "OCR");
 }
