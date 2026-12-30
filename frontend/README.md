@@ -1,6 +1,6 @@
 # VC Brain web application
 
-This Next.js 16 / React 19 application contains the expressive, accessible investor workspace and the Google sign-in flow. The design foundation uses warm ivory and graphite surfaces with electric lime for focus and primary actions. Interface state is intended to remain legible in light and dark themes, and the workspace already includes responsive navigation, reduced-motion handling, explicit organization selection, and recovery messaging.
+This Next.js 16 / React 19 application contains the public site, sign-in (Google, Microsoft and email) and the investor workspace. [`docs/design-system.md`](../docs/design-system.md) explains the visual rules, the error pages and what every empty or failed state must offer.
 
 ## Authentication and tenancy
 

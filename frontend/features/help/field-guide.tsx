@@ -18,7 +18,7 @@ const GUIDE: GuideEntry[] = [
     id: "add-company", category: "Sourcing", title: "Start a company record",
     summary: "Turn a name, deck, or research note into a private diligence trail.",
     detail: [
-      "Choose Add a company and enter the name plus any context you already have. You can add a PDF, text, or Markdown file, or paste deck text.",
+      "Choose Add company and enter the name plus any context you already have. You can add a PDF, text, or Markdown file, or paste deck text.",
       "If the name resembles an existing company, compare the suggestions before deciding whether to attach the material or create a separate record.",
       "The intake starts a versioned evaluation. Your source material remains attached to this organization.",
     ],
@@ -29,7 +29,7 @@ const GUIDE: GuideEntry[] = [
     summary: "Use name, sector, and stage filters; save repeatable discovery queries.",
     detail: [
       "Search by company name, then narrow the list with sector and stage. The map is optional and uses the same search results.",
-      "Name a useful query and save it under Reusable signal filters. Applying it restores its query and filters.",
+      "Name a useful query and save it under Saved filters. Applying it restores its query and filters.",
       "A search returning no matches is different from a source outage. Outages are shown with retry guidance and do not erase the last saved research.",
     ],
     keywords: "filter list map search results saved reusable",
@@ -60,7 +60,7 @@ const GUIDE: GuideEntry[] = [
     detail: [
       "The lab ranks the selected companies using visible conviction and evidence weights. Open a result’s explanation to see how the assumptions affect it.",
       "An insufficient-data state means there is not enough comparable information to rank responsibly. Add evidence or adjust the cohort.",
-      "A scenario is an exploration. Record a partner decision separately in the company dossier when the team reaches an IC outcome.",
+      "A scenario is an exploration. Record a partner decision separately in the company record when the team reaches an IC outcome.",
     ],
     keywords: "ranking scenario assumptions partner decision investment committee IC",
   },
@@ -126,7 +126,7 @@ export function FieldGuide() {
   }, []);
 
   return <>
-    <button ref={triggerRef} className={`sidebar-nav-button ${styles.trigger}`} type="button" onClick={open} aria-haspopup="dialog" aria-controls="vc-field-guide">
+    <button ref={triggerRef} className="sidebar-nav-button" type="button" onClick={open} aria-haspopup="dialog" aria-controls="vc-field-guide">
       <CircleHelp size={16} strokeWidth={1.5} /> <span>Field guide</span>
     </button>
     <dialog
@@ -138,10 +138,9 @@ export function FieldGuide() {
       onClick={(event) => { if (event.target === event.currentTarget) close(); }}
     >
       <header className={styles.header}>
-        <div className={styles.brandMark} aria-hidden="true"><Search size={16} strokeWidth={1.5} /></div>
         <div className={styles.heading}>
           <h2 id="vc-field-guide-title">Field guide</h2>
-          <p>Find your next step in the research trail</p>
+          <p>How the product works, in short answers</p>
         </div>
         <button className={styles.close} type="button" onClick={close} aria-label="Close field guide"><X size={16} strokeWidth={1.5} /></button>
       </header>
@@ -170,7 +169,7 @@ export function FieldGuide() {
         </article>
       </div>
       <footer className={styles.footer}>
-        <span>Built for the whole investment team.</span>
+        <span />
         <span className={styles.shortcut}><kbd>Esc</kbd> close · <kbd>?</kbd> open</span>
       </footer>
     </dialog>

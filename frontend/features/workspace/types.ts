@@ -128,6 +128,8 @@ export function labelizeJob(value: string | null | undefined) {
     .replaceAll("_", " ")
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
     .replace(/\bIc\b/g, "IC")
+    .replace(/\bArxiv\b/g, "arXiv")
+    .replace(/\bGithub\b/g, "GitHub")
     .replace(/\bAi\b/g, "AI")
     .replace(/\bPdf\b/g, "PDF")
     .replace(/\bOcr\b/g, "OCR");

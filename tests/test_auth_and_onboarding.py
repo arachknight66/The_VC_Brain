@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi import HTTPException
@@ -101,6 +102,24 @@ def test_email_register_waits_for_confirmation(monkeypatch):
     params = cursor.executed[0][1]
     assert params[1] == "ada@fund.vc"
     assert "StrongPass2026!" not in params
+
+
+@pytest.mark.parametrize(("return_to", "expected"), [
+    ("/accept-invitation?organizationId=org-1", "/accept-invitation?organizationId=org-1"),
+    ("https://attacker.example/", "/"),
+    ("//attacker.example/", "/"),
+])
+def test_confirmation_link_returns_only_to_pages_of_this_site(monkeypatch, return_to, expected):
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("NODE_ENV", "development")
+    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(_FakeCursor([])))
+    started = v1.register_email_account(
+        EmailRegisterRequest(
+            email="ada@fund.vc", password="StrongPass2026!", display_name="Ada Partner", return_to=return_to,
+        ),
+        _auth_request("ada@fund.vc"),
+    )
+    assert parse_qs(urlsplit(started["preview_url"]).query)["return_to"] == [expected]
 
 
 def test_registration_is_refused_without_leaking_a_link_when_email_is_unconfigured(monkeypatch):

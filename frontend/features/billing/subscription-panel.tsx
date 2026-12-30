@@ -1,8 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Check, CreditCard, X } from "lucide-react";
-import { dateLabel, responseData } from "../workspace/types";
+import { dateLabel, labelizeJob, responseData } from "../workspace/types";
 import styles from "./subscription-panel.module.css";
 
 type PlanItem = {
@@ -69,7 +68,6 @@ export function SubscriptionPanel({
   organizationId: string;
   role: "admin" | "member" | "viewer" | "";
 }) {
-  const [open, setOpen] = useState(false);
   const [data, setData] = useState<SubscriptionPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -96,19 +94,10 @@ export function SubscriptionPanel({
     }
   }, [organizationId]);
 
-  const openDialog = () => {
-    setOpen(true);
-    void loadSubscription();
-  };
-
   useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+    const timer = window.setTimeout(() => void loadSubscription(), 0);
+    return () => window.clearTimeout(timer);
+  }, [loadSubscription]);
 
   const submitUpgradeRequest = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -145,45 +134,15 @@ export function SubscriptionPanel({
   const currentPlanCode = data?.subscription.plan_code ?? "free";
 
   return (
-    <>
-      <button
-        type="button"
-        className={`sidebar-nav-button ${styles.trigger}`}
-        onClick={openDialog}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-      >
-        <CreditCard size={16} strokeWidth={1.5} />
-        <span>Plan</span>
-      </button>
-
-      {open && (
-        <div
-          className={styles.scrim}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setOpen(false);
-          }}
-        >
-          <section className={styles.sheet} role="dialog" aria-modal="true" aria-labelledby="subscription-dialog-title">
-            <header className={styles.header}>
+          <div className="settings-body">
+          <section className="settings-section" aria-labelledby="subscription-title">
+            <header>
               <div>
-                <span className="section-kicker">Subscription and quotas</span>
-                <h2 id="subscription-dialog-title">Workspace plan &amp; usage</h2>
+                <h2 id="subscription-title">Workspace plan and usage</h2>
+                <p>{data?.billing_notice || "Payments are not enabled yet. You are on a preview plan with no card on file."}</p>
               </div>
-              <button type="button" className="icon-button" aria-label="Close subscription dialog" onClick={() => setOpen(false)}>
-                <X size={16} strokeWidth={1.5} />
-              </button>
             </header>
-
-            <div className={styles.notice}>
-              <div>
-                <strong>{data?.billing_notice || "Payments are not enabled yet. You are on a preview plan with no card on file."}</strong>
-              </div>
-              <span className={styles.badge}>Current: {currentPlanCode}</span>
-            </div>
-
-            {error && <p className="company-note-error" role="alert">{error}</p>}
+            {error && <p className="invite-popover-error" role="alert">{error}{!data && <> <button type="button" className="text-button" onClick={() => void loadSubscription()}>Retry</button></>}</p>}
             {confirmation && <p className="company-note-message" role="status">{confirmation}</p>}
 
             {loading && !data && <p role="status">Loading subscription and usage…</p>}
@@ -194,34 +153,34 @@ export function SubscriptionPanel({
                   <article className={styles.usageCard}>
                     <span>Seats</span>
                     <strong>
-                      {data.usage.active_seats} / {data.subscription.seat_limit ?? "Unlimited"}
+                      {data.usage.active_seats} of {data.subscription.seat_limit ?? "Unlimited"}
                     </strong>
                     <div className={styles.meter}>
                       <div className={styles.meterFill} style={{ width: `${ratioPercent(data.usage.active_seats, data.subscription.seat_limit)}%` }} />
                     </div>
                   </article>
                   <article className={styles.usageCard}>
-                    <span>Evaluations (MTD)</span>
+                    <span>Evaluations this month</span>
                     <strong>
-                      {data.usage.evaluations_this_month} / {data.subscription.monthly_evaluations_limit ?? "Unlimited"}
+                      {data.usage.evaluations_this_month} of {data.subscription.monthly_evaluations_limit ?? "Unlimited"}
                     </strong>
                     <div className={styles.meter}>
                       <div className={styles.meterFill} style={{ width: `${ratioPercent(data.usage.evaluations_this_month, data.subscription.monthly_evaluations_limit)}%` }} />
                     </div>
                   </article>
                   <article className={styles.usageCard}>
-                    <span>Deck Storage</span>
+                    <span>Deck storage</span>
                     <strong>
-                      {formatMegabytes(data.usage.storage_used_bytes)} / {formatMegabytes(data.subscription.storage_cap_bytes)}
+                      {formatMegabytes(data.usage.storage_used_bytes)} of {formatMegabytes(data.subscription.storage_cap_bytes)}
                     </strong>
                     <div className={styles.meter}>
                       <div className={styles.meterFill} style={{ width: `${ratioPercent(data.usage.storage_used_bytes, data.subscription.storage_cap_bytes)}%` }} />
                     </div>
                   </article>
                   <article className={styles.usageCard}>
-                    <span>AI Spend (MTD)</span>
+                    <span>AI spend this month</span>
                     <strong>
-                      ${data.usage.ai_spend_month_usd.toFixed(2)} / ${data.subscription.monthly_ai_cap_usd.toFixed(0)}
+                      ${data.usage.ai_spend_month_usd.toFixed(2)} of ${data.subscription.monthly_ai_cap_usd.toFixed(0)}
                     </strong>
                     <div className={styles.meter}>
                       <div className={styles.meterFill} style={{ width: `${ratioPercent(data.usage.ai_spend_month_usd, data.subscription.monthly_ai_cap_usd)}%` }} />
@@ -229,55 +188,45 @@ export function SubscriptionPanel({
                   </article>
                 </div>
 
-                <div className={styles.planGrid} aria-label="Available subscription plans">
-                  {data.plans.map((plan) => {
-                    const isCurrent = plan.code === currentPlanCode;
-                    return (
-                      <article key={plan.code} className={`${styles.planCard} ${isCurrent ? styles.planCardActive : ""}`}>
-                        <div className={styles.planHead}>
-                          <h3>{plan.display_name}</h3>
-                          {isCurrent && <span className={styles.badge}>Active</span>}
-                        </div>
-                        <div className={styles.price}>
-                          {plan.monthly_price_usd === null ? "Custom" : `$${plan.monthly_price_usd}`}
-                          {plan.monthly_price_usd !== null && <small> /mo preview</small>}
-                        </div>
-                        <p className={styles.tagline}>{plan.tagline}</p>
-                        <ul className={styles.featureList}>
-                          <li><Check size={13} /> {plan.seat_limit ? `Up to ${plan.seat_limit} seat${plan.seat_limit > 1 ? "s" : ""}` : "Unlimited seats"}</li>
-                          <li><Check size={13} /> {plan.monthly_evaluations_limit ? `${plan.monthly_evaluations_limit} evaluations / mo` : "Unlimited evaluations"}</li>
-                          <li><Check size={13} /> {formatMegabytes(plan.storage_cap_bytes)} private deck vault</li>
-                          {plan.feature_flags.investor_chat && <li><Check size={13} /> Investor Chat &amp; NL Search</li>}
-                          {plan.feature_flags.slack_alerts && <li><Check size={13} /> Encrypted Slack alerts</li>}
-                          {plan.feature_flags.sso_saml && <li><Check size={13} /> SAML SSO &amp; custom SLA</li>}
-                        </ul>
-                        {isCurrent ? (
-                          <button type="button" className="secondary-button" disabled>Current plan</button>
-                        ) : plan.code !== "free" && role === "admin" ? (
-                          <button
-                            type="button"
-                            className="primary-button"
-                            onClick={() => {
-                              setSelectedPlan(plan.code as "pro" | "team" | "enterprise");
-                              setConfirmation("");
-                              setError("");
-                            }}
-                          >
-                            {plan.code === "enterprise" ? "Contact sales" : `Request ${plan.display_name}`}
-                          </button>
-                        ) : (
-                          <button type="button" className="secondary-button" disabled>
-                            {role === "admin" ? "Included" : "Admin managed"}
-                          </button>
-                        )}
-                      </article>
-                    );
-                  })}
+                <div className="table-scroll">
+                <table className={`plain-table ${styles.plans}`} aria-label="Available subscription plans">
+                  <thead><tr><th scope="col">Plan</th><th scope="col">Seats</th><th scope="col">Evaluations a month</th><th scope="col">Deck storage</th><th scope="col">Price</th><td /></tr></thead>
+                  <tbody>
+                  {data.plans.map((plan) => (
+                    <tr key={plan.code}>
+                      <th scope="row">{plan.display_name}<small>{plan.tagline}</small></th>
+                      <td data-label="Seats">{plan.seat_limit ?? "Unlimited"}</td>
+                      <td data-label="Evaluations a month">{plan.monthly_evaluations_limit ?? "Unlimited"}</td>
+                      <td data-label="Deck storage">{formatMegabytes(plan.storage_cap_bytes)}</td>
+                      <td data-label="Price">{plan.monthly_price_usd === null ? "Custom" : `$${plan.monthly_price_usd} a month`}</td>
+                      <td>
+                        {plan.code === currentPlanCode ? <span className="status-tag good">Current plan</span>
+                          : plan.code !== "free" && role === "admin" ? (
+                            <button
+                              type="button"
+                              className="secondary-button"
+                              aria-expanded={selectedPlan === plan.code}
+                              onClick={() => {
+                                setSelectedPlan(plan.code as "pro" | "team" | "enterprise");
+                                setConfirmation("");
+                                setError("");
+                              }}
+                            >
+                              Request {plan.display_name}
+                            </button>
+                          ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                  </tbody>
+                </table>
                 </div>
+                {role !== "admin" && <p>An administrator can request a different plan.</p>}
 
                 {selectedPlan && role === "admin" && (
                   <form className={styles.requestForm} onSubmit={(event) => void submitUpgradeRequest(event)}>
-                    <strong>Request early access to {selectedPlan.toUpperCase()} (no payment collected)</strong>
+                    <h3>Request the {data.plans.find((plan) => plan.code === selectedPlan)?.display_name} plan</h3>
+                    <p>This records your interest. No payment is taken.</p>
                     <div className={styles.requestGrid}>
                       <label>
                         Team size (optional)
@@ -301,47 +250,35 @@ export function SubscriptionPanel({
                         />
                       </label>
                     </div>
-                    <div style={{ display: "flex", gap: "8px", justifyContent: "flex-end" }}>
-                      <button type="button" className="text-button" onClick={() => setSelectedPlan(null)}>Cancel</button>
+                    <div className="status-actions">
                       <button type="submit" className="primary-button" disabled={submitting}>
                         {submitting ? "Submitting…" : "Submit upgrade request"}
                       </button>
+                      <button type="button" className="secondary-button" onClick={() => setSelectedPlan(null)}>Cancel</button>
                     </div>
                   </form>
                 )}
 
                 {data.upgrade_requests.length > 0 && (
                   <div className={styles.requestsHistory} aria-label="Recent upgrade requests">
-                    <strong>Recent upgrade requests</strong>
+                    <h3>Recent upgrade requests</h3>
                     {data.upgrade_requests.map((item) => (
                       <div key={item.request_id} className={styles.requestRow}>
                         <span>
-                          <strong>{item.current_plan_code.toUpperCase()} → {item.requested_plan_code.toUpperCase()}</strong>
-                          {item.team_size_estimate ? ` · ${item.team_size_estimate} seats` : ""}
-                          {item.note ? ` · ${item.note}` : ""}
+                          <strong>{labelizeJob(item.current_plan_code)} to {labelizeJob(item.requested_plan_code)}</strong>
+                          {item.team_size_estimate ? `, ${item.team_size_estimate} seats` : ""}
+                          {item.note ? `. ${item.note}` : ""}
                         </span>
-                        <span>{item.status} · {dateLabel(item.created_at)}</span>
+                        <span>{labelizeJob(item.status)}, {dateLabel(item.created_at)}</span>
                       </div>
                     ))}
                   </div>
                 )}
 
-                <div className={styles.billingPlaceholder}>
-                  <div>
-                    <strong>Billing &amp; Invoices (Coming soon)</strong>
-                    <p style={{ margin: "4px 0 0" }}>
-                      No payment method is on file and no charges are collected during preview. Invoices and self-serve card management will appear here once billing launches.
-                    </p>
-                  </div>
-                  <button type="button" className="secondary-button" disabled>
-                    Manage billing (soon)
-                  </button>
-                </div>
+                <p>No card is on file and nothing is charged during the preview. Invoices will appear here once billing opens.</p>
               </>
             )}
           </section>
-        </div>
-      )}
-    </>
+          </div>
   );
 }

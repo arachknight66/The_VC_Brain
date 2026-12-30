@@ -1,3 +1,4 @@
+import { authErrorCode, authFailureUrl } from "../../../../auth-errors";
 import { cookies } from "next/headers";
 import {
   callBackendAuth,
@@ -40,7 +41,8 @@ export async function GET(request: Request) {
   try {
     const oauthError = requestUrl.searchParams.get("error");
     if (oauthError) {
-      throw new Error(requestUrl.searchParams.get("error_description") || `Microsoft sign-in failed: ${oauthError}`);
+      const description = requestUrl.searchParams.get("error_description");
+      throw new Error(`Microsoft sign-in failed: ${oauthError}${description ? ` (${description})` : ""}`);
     }
     if (!state || !receivedState || state !== receivedState) {
       throw new Error("Invalid Microsoft login state");
@@ -91,6 +93,7 @@ export async function GET(request: Request) {
       if (typeof result.data.preview_url === "string") return Response.redirect(result.data.preview_url);
       const pending = new URL("/login", requestUrl.origin);
       pending.searchParams.set("notice", "confirm_email");
+      if (returnTo !== "/") pending.searchParams.set("return_to", returnTo);
       return Response.redirect(pending);
     }
     const user = result.data.user as { email: string; display_name: string };
@@ -103,8 +106,7 @@ export async function GET(request: Request) {
     return Response.redirect(new URL(returnTo, requestUrl.origin));
   } catch (error) {
     clearFlowCookies(jar, request);
-    const fallback = new URL("/", requestUrl.origin);
-    fallback.searchParams.set("auth_error", error instanceof Error ? error.message : "Microsoft sign-in failed");
-    return Response.redirect(fallback);
+    console.error("Microsoft sign-in failed", error);
+    return Response.redirect(authFailureUrl(requestUrl.origin, authErrorCode(error), returnTo));
   }
 }

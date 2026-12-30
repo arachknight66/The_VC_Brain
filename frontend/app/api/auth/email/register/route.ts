@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
 import { callBackendAuth, setRegistrationBinding } from "../../../../auth-session";
+import { safeRelativeReturnPath } from "../../../../google-auth";
 
 export async function POST(request: Request) {
   const incoming = new URL(request.url);
@@ -11,6 +12,7 @@ export async function POST(request: Request) {
     email?: string;
     password?: string;
     display_name?: string;
+    return_to?: string;
   };
   const result = await callBackendAuth(
     "/api/v1/auth/register",
@@ -18,6 +20,7 @@ export async function POST(request: Request) {
       email: body.email ?? "",
       password: body.password ?? "",
       display_name: body.display_name ?? "",
+      return_to: safeRelativeReturnPath(body.return_to),
     },
     typeof body.email === "string" ? body.email : undefined,
   );

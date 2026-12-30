@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 type AcceptanceState = "ready" | "accepting" | "accepted" | "error";
@@ -9,10 +10,12 @@ export default function AcceptInvitation({
   organizationId,
   token,
   email,
+  invitationPath,
 }: {
   organizationId: string;
   token: string;
   email: string;
+  invitationPath: string;
 }) {
   const router = useRouter();
   const [state, setState] = useState<AcceptanceState>("ready");
@@ -39,22 +42,28 @@ export default function AcceptInvitation({
       const body = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(body.detail || body.error || "Invitation acceptance failed.");
       setState("accepted");
-      setMessage("You’re in. Opening your private workspace…");
-      window.setTimeout(() => router.replace("/"), 650);
+      setMessage("You’re in. Opening the workspace…");
+      window.setTimeout(() => router.replace(`/?organizationId=${encodeURIComponent(organizationId)}`), 650);
     } catch (error) {
       setState("error");
       setMessage(error instanceof Error ? error.message : "Invitation acceptance failed.");
     }
   };
 
-  return <main className="invite-shell"><section className="invite-card" aria-labelledby="invite-title">
-    <span className="section-kicker">Workspace invitation</span>
-    <h1 id="invite-title">Join your investment team</h1>
-    <p>This invitation is addressed to <strong>{email}</strong>. Accepting adds this account to the invited organization.</p>
+  return <>
+    <h1>Join your investment team</h1>
+    <p>You’re signed in as <strong>{email}</strong>. Accepting adds this account to the workspace that invited you.</p>
     {message && <p className={state === "error" ? "invite-message invite-error" : "invite-message"} role={state === "error" ? "alert" : "status"}>{message}</p>}
     {state !== "accepted" && <button className="primary-button" type="button" onClick={accept} disabled={state === "accepting"}>
       {state === "accepting" ? "Checking invitation…" : state === "error" ? "Try again" : "Accept invitation"}
     </button>}
-    {state === "error" && <p className="invite-help">If you signed in with the wrong Google account, sign out and reopen the original invitation link.</p>}
-  </section></main>;
+    {state !== "accepted" && <div className="invite-alternatives">
+      <p>{state === "error" ? "Was the invitation sent to another address?" : "Not the address that was invited?"}</p>
+      <form className="status-actions" action="/api/auth/logout" method="post">
+        <input type="hidden" name="return_to" value={invitationPath} />
+        <button className="secondary-button" type="submit">Use a different account</button>
+        <Link className="text-button" href="/">Go to your workspace</Link>
+      </form>
+    </div>}
+  </>;
 }

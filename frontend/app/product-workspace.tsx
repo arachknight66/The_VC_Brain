@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownRight, ArrowUpRight, ArrowUpRightFromSquare, BriefcaseBusiness, Check, ChevronDown, CircleAlert, Download, FileSearch, FolderPlus, LoaderCircle, MessageSquareText, Plus, Radar, RefreshCw, Rows3, Scale, Search, ShieldCheck, UserPlus, X } from "lucide-react";
+import { ArrowDownRight, ArrowLeft, ArrowUpRight, ArrowUpRightFromSquare, Building2, Check, ChevronDown, CircleAlert, Download, LoaderCircle, Plus, Radar, RefreshCw, Scale, Search, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import DecisionLab from "./decision-lab";
 import DiscoveryMap from "../features/discovery/discovery-map";
@@ -10,21 +10,17 @@ import { FieldGuide } from "../features/help/field-guide";
 import { ArtifactReview } from "../features/diligence/artifact-review";
 import { WatchlistChange } from "../features/monitoring/watchlist-change";
 import { TrackedMetrics } from "../features/monitoring/tracked-metrics";
-import { ProductBudget } from "../features/operations/budget-panel";
-import { ProductSlackNotifications } from "../features/operations/slack-notifications";
-import { SubscriptionPanel } from "../features/billing/subscription-panel";
 import { SemanticIndexAction, SemanticSearchPanel } from "./semantic-search-panel";
-import { DensityToggle } from "../features/workspace/preferences";
 import { OnboardingWizard } from "../features/workspace/onboarding-wizard";
+import { AccountMenu } from "../features/workspace/account-menu";
 import { BrandMark } from "../features/workspace/brand-mark";
-import { ProductInvite, ProductTeamAccess } from "../features/admin/team-access";
-import { ProductOrganizationExport, ProductOrganizationLifecycle } from "../features/admin/organization-lifecycle";
+import { resolveSettingsSection, SettingsNavButton, SettingsView, type SettingsSection } from "../features/workspace/settings-view";
+import { ProductOrganizationLifecycle } from "../features/admin/organization-lifecycle";
 import { CompanyStageEditor, CompanyTaskEditor } from "../features/diligence/company-task-editor";
 import { InvestorChat } from "../features/diligence/investor-chat";
 import { MemoRevisionPanel } from "../features/diligence/memo-revision-panel";
 import { NlSearchBar } from "../features/discovery/nl-search-bar";
 import {
-  closeOtherHeaderPopovers,
   dateLabel,
   isOrganizationAccessRevoked,
   labelizeJob,
@@ -49,6 +45,13 @@ import {
   type WatchlistEntry,
 } from "../features/workspace/types";
 
+type WorkspaceLens = "discovery" | "sourcing" | "decision-lab" | "settings";
+
+function lensFromUrl(): WorkspaceLens {
+  const view = new URLSearchParams(window.location.search).get("view");
+  return view === "decision-lab" || view === "sourcing" || view === "settings" ? view : "discovery";
+}
+
 export default function ProductWorkspace({ currentUser }: { currentUser: { displayName: string; email: string } }) {
   const [organizations, setOrganizations] = useState<Organization[]>([]);
   const [organization, setOrganization] = useState<Organization | null>(null);
@@ -58,10 +61,10 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   const [stageFilter, setStageFilter] = useState("");
   const [companies, setCompanies] = useState<Company[]>([]);
   const [discoveryView, setDiscoveryView] = useState<"list" | "map">("list");
-  const [workspaceLens, setWorkspaceLens] = useState<"discovery" | "sourcing" | "decision-lab">("discovery");
+  const [workspaceLens, setWorkspaceLens] = useState<WorkspaceLens>("discovery");
+  const [settingsSection, setSettingsSection] = useState<SettingsSection>("team");
   const [dossierTab, setDossierTab] = useState<"overview" | "diligence" | "evaluations">("overview");
   const [researchTab, setResearchTab] = useState<"saved" | "semantic" | "nl">("saved");
-  const dossierDismissedRef = useRef(false);
   const [watchlists, setWatchlists] = useState<WatchlistEntry[]>([]);
   const [signals, setSignals] = useState<SourcingSignal[]>([]);
   const [signalBusy, setSignalBusy] = useState(false);
@@ -122,6 +125,10 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   const [loadingCompanies, setLoadingCompanies] = useState(true);
   const [loadingDossier, setLoadingDossier] = useState(false);
   const [pageError, setPageError] = useState("");
+  // Why no workspace is open. "revoked" and "session" must never fall through to the
+  // create-a-workspace form: the person had one, and needs a way back to it.
+  const [accessIssue, setAccessIssue] = useState<"" | "revoked" | "session">("");
+  const [dossierError, setDossierError] = useState<{ companyId: string; missing: boolean; message: string } | null>(null);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [job, setJob] = useState<JobStatus | null>(null);
   const [jobError, setJobError] = useState("");
@@ -137,6 +144,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   const intakeReturnFocusId = useRef<string | null>(null);
   const intakeWasOpen = useRef(false);
   const activeOrganizationId = useRef<string | null>(null);
+  const dossierRequest = useRef<string | null>(null);
   const organizationRequestId = useRef(0);
   const searchRequestId = useRef(0);
   const [density, setDensity] = useState<"comfortable" | "compact">("comfortable");
@@ -156,7 +164,11 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     localStorage.setItem("vc-brain-density", next);
   };
 
-  const clearRevokedOrganization = useCallback(() => {
+  const clearRevokedOrganization = useCallback((reason?: unknown) => {
+    const status = (reason as { status?: number } | undefined)?.status;
+    setAccessIssue(status === 401 ? "session" : "revoked");
+    setPageError("");
+    setDossierError(null);
     organizationRequestId.current += 1;
     searchRequestId.current += 1;
     activeOrganizationId.current = null;
@@ -310,6 +322,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     }
     setLoadingOrganizations(true);
     setPageError("");
+    setAccessIssue("");
     try {
       const queryString = organizationId ? `?organizationId=${encodeURIComponent(organizationId)}` : "";
       const response = await fetch(`/api/organizations${queryString}`, { cache: "no-store" });
@@ -347,7 +360,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
           wakeTimerRef.current = window.setTimeout(() => void loadOrganizations(organizationId), retryMs);
         } else {
           setWakingUp(false);
-          setPageError(data.detail || "The workspace engine is still waking up. Click Retry in a few seconds.");
+          setPageError(data.detail || "The service is still starting. Try again in a few seconds.");
         }
         return;
       }
@@ -364,7 +377,12 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       window.history.replaceState(null, "", url);
     } catch (error) {
       if (organizationRequestId.current !== requestId) return;
-      if ((error as Error & { status?: number }).status === 401 || (error as Error & { status?: number }).status === 403) clearRevokedOrganization();
+      const status = (error as Error & { status?: number }).status;
+      if (status === 401 || status === 403) {
+        clearRevokedOrganization(error);
+        setLoadingOrganizations(false);
+        return;
+      }
       setPageError(error instanceof Error ? error.message : "Workspace access is unavailable.");
     } finally {
       if (organizationRequestId.current === requestId) setLoadingOrganizations(false);
@@ -394,7 +412,10 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId || searchRequestId.current !== requestedSearchId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (isOrganizationAccessRevoked(typed)) clearRevokedOrganization();
+      if (isOrganizationAccessRevoked(typed)) {
+        clearRevokedOrganization(typed);
+        return;
+      }
       setPageError(error instanceof Error ? error.message : "Company search is unavailable.");
     } finally {
       if (activeOrganizationId.current === requestedOrganizationId && searchRequestId.current === requestedSearchId) setLoadingCompanies(false);
@@ -414,7 +435,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       if (isOrganizationAccessRevoked(error)) {
-        clearRevokedOrganization();
+        clearRevokedOrganization(error);
         return;
       }
       setJobError(error instanceof Error ? error.message : "Saved job progress is unavailable.");
@@ -432,7 +453,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setWatchlistError(error instanceof Error ? error.message : "Watchlist is unavailable.");
     }
   }, [organization, organizationQuery, clearRevokedOrganization]);
@@ -445,7 +466,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current === organization.id) {
         if (isOrganizationAccessRevoked(error)) {
-          clearRevokedOrganization();
+          clearRevokedOrganization(error);
           return;
         }
         setSignalError(error instanceof Error ? error.message : "Sourcing review is unavailable.");
@@ -470,7 +491,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       if (isOrganizationAccessRevoked(error)) {
-        clearRevokedOrganization();
+        clearRevokedOrganization(error);
         return;
       }
       setSignalError(error instanceof Error ? error.message : "Signal preview failed.");
@@ -490,7 +511,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== organizationId) return;
       if (isOrganizationAccessRevoked(error)) {
-        clearRevokedOrganization();
+        clearRevokedOrganization(error);
         return;
       }
       setSignalJobError(error instanceof Error ? error.message : "Saved scan results could not be restored.");
@@ -513,7 +534,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         } catch (error) {
           if (activeOrganizationId.current === requestedOrganizationId) {
             if (isOrganizationAccessRevoked(error)) {
-              clearRevokedOrganization();
+              clearRevokedOrganization(error);
               return;
             }
             setSignalJobError(error instanceof Error ? error.message : "Scan progress could not be refreshed. The job remains saved.");
@@ -540,7 +561,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current === requestedOrganizationId) {
         if (isOrganizationAccessRevoked(error)) {
-          clearRevokedOrganization();
+          clearRevokedOrganization(error);
           return;
         }
         setSignalJobError(error instanceof Error ? error.message : "The scan could not be retried.");
@@ -567,7 +588,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       } catch (refreshError) {
         if (activeOrganizationId.current !== requestedOrganizationId) return;
         if (isOrganizationAccessRevoked(refreshError)) {
-          clearRevokedOrganization();
+          clearRevokedOrganization(refreshError);
           return;
         }
         setSignalJobError(refreshError instanceof Error
@@ -577,7 +598,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       if (isOrganizationAccessRevoked(error)) {
-        clearRevokedOrganization();
+        clearRevokedOrganization(error);
         return;
       }
       setSignalJobError(error instanceof Error ? error.message : "The scan could not be cancelled.");
@@ -624,7 +645,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setSavedSearchError(error instanceof Error ? error.message : "Saved searches are unavailable.");
     }
   }, [organization, organizationQuery, clearRevokedOrganization]);
@@ -641,7 +662,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
       if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") {
-        clearRevokedOrganization();
+        clearRevokedOrganization(typed);
         return;
       }
       setTaskErrors((current) => ({ ...current, [requestedOrganizationId]: error instanceof Error ? error.message : "Team members are unavailable." }));
@@ -676,7 +697,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setSavedSearchError(error instanceof Error ? error.message : "This search could not be saved.");
     } finally {
       if (activeOrganizationId.current === requestedOrganizationId) setSavingSearch(false);
@@ -706,7 +727,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setSavedSearchError(error instanceof Error ? error.message : "This search could not be removed.");
     }
   };
@@ -743,7 +764,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setNoteErrors((current) => ({ ...current, [companyId]: error instanceof Error ? error.message : "The note could not be saved. Your draft is still here." }));
     } finally {
       if (activeOrganizationId.current === requestedOrganizationId) setNoteBusyCompanyId(null);
@@ -789,7 +810,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
       if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") {
-        clearRevokedOrganization();
+        clearRevokedOrganization(typed);
         return;
       }
       setDecisionErrors((current) => ({ ...current, [companyId]: error instanceof Error ? error.message : "The IC decision could not be saved. Your draft is still here." }));
@@ -838,7 +859,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
       if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") {
-        clearRevokedOrganization();
+        clearRevokedOrganization(typed);
         return;
       }
       setTaskErrors((current) => ({ ...current, [companyId]: error instanceof Error ? error.message : "The task could not be saved. Your draft is still here." }));
@@ -892,7 +913,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string; detail?: unknown };
       if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") {
-        clearRevokedOrganization();
+        clearRevokedOrganization(typed);
         return;
       }
       const detail = typed.detail as { message?: string } | undefined;
@@ -938,7 +959,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
       if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") {
-        clearRevokedOrganization();
+        clearRevokedOrganization(typed);
         return;
       }
       setExportError(error instanceof Error ? error.message : "The IC package could not be exported.");
@@ -984,56 +1005,79 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   const openCompany = useCallback(async (companyId: string, historyBehavior: "push" | "none" = "push") => {
     if (!organization) return;
     const requestedOrganizationId = organization.id;
-    dossierDismissedRef.current = false;
+    dossierRequest.current = companyId;
     setWorkspaceLens("discovery");
     setDossierTab("overview");
     setSelectedCompany(null);
+    setDossierError(null);
     setLoadingDossier(true);
-    setPageError("");
+    const url = new URL(window.location.href);
+    url.searchParams.delete("view");
+    url.searchParams.delete("section");
+    if (url.searchParams.get("company") !== companyId) {
+      url.searchParams.set("company", companyId);
+      if (historyBehavior === "push") window.history.pushState(null, "", url);
+      else window.history.replaceState(null, "", url);
+    }
+    const isCurrent = () => activeOrganizationId.current === requestedOrganizationId && dossierRequest.current === companyId;
     try {
       const data = await responseData(await fetch(`/api/vc/api/v1/companies/${encodeURIComponent(companyId)}${organizationQuery}`, { cache: "no-store" }));
-      if (activeOrganizationId.current !== requestedOrganizationId) return;
+      if (!isCurrent()) return;
       setSelectedCompany(data);
-      const url = new URL(window.location.href);
-      url.searchParams.delete("view");
-      const currentCompanyId = url.searchParams.get("company");
-      if (currentCompanyId !== companyId) {
-        url.searchParams.set("company", companyId);
-        if (historyBehavior === "push") window.history.pushState(null, "", url);
-        else window.history.replaceState(null, "", url);
-      }
     } catch (error) {
-      if (activeOrganizationId.current !== requestedOrganizationId) return;
+      if (!isCurrent()) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
-      setPageError(error instanceof Error ? error.message : "Company dossier is unavailable.");
+      if (typed.status === 401 || typed.code === "no_membership" || typed.code === "membership_not_found") {
+        clearRevokedOrganization(typed);
+        return;
+      }
+      setDossierError({ companyId, missing: typed.status === 404 || typed.status === 422, message: typed.message || "This company record is unavailable." });
     } finally {
-      if (activeOrganizationId.current === requestedOrganizationId) setLoadingDossier(false);
+      if (isCurrent()) setLoadingDossier(false);
     }
   }, [organization, organizationQuery, clearRevokedOrganization]);
+
+  const closeCompany = () => {
+    const companyId = dossierRequest.current;
+    dossierRequest.current = null;
+    setSelectedCompany(null);
+    setDossierError(null);
+    setLoadingDossier(false);
+    const url = new URL(window.location.href);
+    url.searchParams.delete("company");
+    window.history.pushState(null, "", url);
+    // Put keyboard users back on the row they opened, not at the top of the page.
+    window.requestAnimationFrame(() => {
+      const row = Array.from(document.querySelectorAll<HTMLElement>(".company-open")).find((item) => item.dataset.companyId === companyId);
+      row?.focus();
+    });
+  };
 
   useEffect(() => {
     if (!organization) return;
     const restoreDossierFromHistory = () => {
-      const view = new URLSearchParams(window.location.search).get("view");
-      setWorkspaceLens(view === "decision-lab" ? "decision-lab" : view === "sourcing" ? "sourcing" : "discovery");
-      const companyId = new URLSearchParams(window.location.search).get("company");
+      setWorkspaceLens(lensFromUrl());
+      const params = new URLSearchParams(window.location.search);
+      setSettingsSection(resolveSettingsSection(params.get("section"), role));
+      const companyId = params.get("company");
       if (companyId) {
         void openCompany(companyId, "none");
       } else {
+        dossierRequest.current = null;
         setSelectedCompany(null);
+        setDossierError(null);
         setLoadingDossier(false);
         setPageError("");
       }
     };
     window.addEventListener("popstate", restoreDossierFromHistory);
     return () => window.removeEventListener("popstate", restoreDossierFromHistory);
-  }, [organization, openCompany]);
+  }, [organization, openCompany, role]);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    const view = params.get("view");
-    if (view === "decision-lab" || view === "sourcing") setWorkspaceLens(view);
+    setWorkspaceLens(lensFromUrl());
+    setSettingsSection(resolveSettingsSection(params.get("section"), "admin"));
     if (params.get("intake") === "1") {
       setIntakeOpen(true);
       const url = new URL(window.location.href);
@@ -1041,24 +1085,6 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       window.history.replaceState(null, "", url);
     }
   }, []);
-
-  useEffect(() => {
-    if (
-      workspaceLens !== "discovery" ||
-      !organization ||
-      loadingCompanies ||
-      loadingDossier ||
-      selectedCompany ||
-      dossierDismissedRef.current ||
-      companies.length === 0
-    ) {
-      return;
-    }
-    if (typeof window !== "undefined" && window.innerWidth < 1024) return;
-    const urlCompany = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("company") : null;
-    if (urlCompany) return;
-    void openCompany(companies[0].company_id, "none");
-  }, [workspaceLens, organization, loadingCompanies, loadingDossier, selectedCompany, companies, openCompany]);
 
   const openSignalPromotion = (signal: SourcingSignal) => {
     if (signal.status !== "accepted" || role === "viewer") return;
@@ -1168,7 +1194,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       if (isOrganizationAccessRevoked(error)) {
-        clearRevokedOrganization();
+        clearRevokedOrganization(error);
         return;
       }
       const typed = error as Error & { status?: number; detail?: { code?: string; candidates?: CompanyMatchCandidate[] } };
@@ -1201,7 +1227,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setWatchlistError(error instanceof Error ? error.message : "This company could not be added to the watchlist.");
     } finally { if (activeOrganizationId.current === requestedOrganizationId) setWatchlistBusy(false); }
   };
@@ -1219,7 +1245,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setWatchlistError(error instanceof Error ? error.message : "This company could not be removed.");
     } finally { if (activeOrganizationId.current === requestedOrganizationId) setWatchlistBusy(false); }
   };
@@ -1246,7 +1272,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       const typed = error as Error & { status?: number; code?: string };
-      if (typed.status === 401 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization();
+      if (typed.status === 401 || typed.code === "no_membership" || typed.code === "membership_not_found") clearRevokedOrganization(typed);
       setJobError(error instanceof Error ? error.message : "Progress could not be refreshed. Your job remains saved.");
     }
   }, [organization, organizationQuery, loadCompanies, clearRevokedOrganization]);
@@ -1393,7 +1419,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         if (activeOrganizationId.current !== requestedOrganizationId) return;
         const typed = refreshError as Error & { status?: number; code?: string };
         if (typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found") {
-          clearRevokedOrganization();
+          clearRevokedOrganization(typed);
           return;
         }
         setJobError(refreshError instanceof Error
@@ -1403,7 +1429,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
     } catch (error) {
       if (activeOrganizationId.current !== requestedOrganizationId) return;
       if (isOrganizationAccessRevoked(error)) {
-        clearRevokedOrganization();
+        clearRevokedOrganization(error);
         return;
       }
       setJobError(error instanceof Error ? error.message : "The job could not be cancelled.");
@@ -1426,54 +1452,55 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
   };
 
   const retryPageError = () => {
-    const companyId = new URLSearchParams(window.location.search).get("company");
-    if (companyId && !selectedCompany) void openCompany(companyId);
-    else if (organization) void loadCompanies();
-    else void loadOrganizations();
+    if (organization) void loadCompanies();
+    else void loadOrganizations(new URLSearchParams(window.location.search).get("organizationId") || undefined);
   };
 
   const isTerminal = job && ["succeeded", "partial", "failed", "cancelled", "awaiting_review"].includes(job.status);
-  const changeWorkspaceLens = (next: "discovery" | "sourcing" | "decision-lab") => {
+  const changeWorkspaceLens = (next: WorkspaceLens, section?: SettingsSection) => {
     setWorkspaceLens(next);
     const url = new URL(window.location.href);
     if (next === "discovery") url.searchParams.delete("view");
     else url.searchParams.set("view", next);
-    window.history.pushState(null, "", url);
+    if (next === "settings") {
+      const target = resolveSettingsSection(section ?? null, role);
+      setSettingsSection(target);
+      url.searchParams.set("section", target);
+    } else {
+      url.searchParams.delete("section");
+    }
+    // Leaving for another view closes the record. "Companies" itself always means the full list.
+    url.searchParams.delete("company");
+    dossierRequest.current = null;
+    setSelectedCompany(null);
+    setDossierError(null);
+    setLoadingDossier(false);
+    if (url.href !== window.location.href) window.history.pushState(null, "", url);
+    window.scrollTo({ top: 0 });
   };
 
-  const initials = currentUser.displayName
-    .split(/\s+/)
-    .map((part) => part.replace(/[^A-Za-z0-9]/g, "")[0])
-    .filter(Boolean)
-    .slice(0, 2)
-    .join("")
-    .toUpperCase() || "VC";
-
-  const companyMonogram = (name: string) =>
-    name
-      .split(/\s+/)
-      .map((part) => part.replace(/[^A-Za-z0-9]/g, "")[0])
-      .filter(Boolean)
-      .slice(0, 2)
-      .join("")
-      .toUpperCase() || "CO";
-
+  const reviewQueue = signals.filter((signal) => signal.status === "raw" || signal.status === "accepted");
   const awaitingSignalsCount = signals.filter((signal) => signal.status === "raw").length;
-  const acceptedSignalsCount = signals.filter((signal) => signal.status === "accepted").length;
   const openTasksCount = selectedCompany?.tasks?.filter((task) => task.status !== "done").length ?? 0;
   const diligenceItemsCount = (selectedCompany?.notes?.length ?? 0) + openTasksCount + (selectedCompany?.decisions?.length ?? 0);
+  const workspaceReady = Boolean(organization) && organization?.deletion_status !== "pending";
+  const recordOpen = Boolean(selectedCompany || loadingDossier || dossierError);
+  const filtersActive = Boolean(query.trim() || sectorFilter.trim() || stageFilter.trim());
+  const firstRun = !loadingCompanies && companies.length === 0 && !filtersActive && !pageError && watchlists.length === 0;
+  const clearFilters = () => { setQuery(""); setSectorFilter(""); setStageFilter(""); setNextCursor(null); void loadCompanies(null, "", { sector: "", stage: "" }); };
+  const lenses: Array<{ id: WorkspaceLens; label: string; icon: typeof Radar }> = [
+    { id: "discovery", label: "Companies", icon: Building2 },
+    { id: "sourcing", label: "Sourcing", icon: Radar },
+    { id: "decision-lab", label: "Decision Lab", icon: Scale },
+  ];
 
-  return <main className="product-shell" data-density={density}>
+  return <div className="product-shell" data-density={density}>
+    <a className="skip-link" href="#workspace-main">Skip to content</a>
     <aside className="workspace-sidebar" aria-label="Workspace navigation">
-      <div className="sidebar-brand-row">
-        <Link className="product-brand" href="/" aria-label="The VC Brain home">
-          <span className="brand-mark-wrap"><BrandMark size={24} /></span>
-          <span><strong>The VC Brain</strong></span>
-        </Link>
-        <div className="sidebar-utility-icons">
-          <DensityToggle density={density} onToggle={toggleDensity} />
-        </div>
-      </div>
+      <Link className="product-brand" href="/" aria-label="The VC Brain home" onClick={(event) => { if (workspaceReady && !event.metaKey && !event.ctrlKey) { event.preventDefault(); changeWorkspaceLens("discovery"); } }}>
+        <BrandMark size={24} />
+        <span>The VC Brain</span>
+      </Link>
 
       {organizations.length > 1 ? (
         <label className="product-org-select">
@@ -1485,128 +1512,62 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
           <ChevronDown size={14} strokeWidth={1.5} />
         </label>
       ) : organization ? (
-        <div className="sidebar-org-label">
-          <BriefcaseBusiness size={16} strokeWidth={1.5} />
-          <span>{organization.name}</span>
-        </div>
+        <span className="sidebar-org-label" title={organization.name}>{organization.name}</span>
       ) : null}
 
-      <nav className="sidebar-nav-groups">
-        {organization && organization.deletion_status !== "pending" && (
-          <div className="sidebar-group" role="group" aria-label="Workspace view">
-            <span className="sidebar-group-label">Research</span>
-            <button
-              type="button"
-              className={`sidebar-nav-button ${workspaceLens === "discovery" ? "active" : ""}`}
-              aria-pressed={workspaceLens === "discovery"}
-              onClick={() => changeWorkspaceLens("discovery")}
-            >
-              <Search size={16} strokeWidth={1.5} />
-              <span>Discovery</span>
-              <span className="sidebar-count" aria-hidden="true">{companies.length}</span>
+      {workspaceReady && (
+        <nav className="sidebar-nav" aria-label="Workspace view">
+          {lenses.map(({ id, label, icon: Icon }) => (
+            <button key={id} type="button" className="sidebar-nav-button" aria-current={workspaceLens === id ? "page" : undefined} onClick={() => changeWorkspaceLens(id)}>
+              <Icon size={16} strokeWidth={1.5} />
+              <span>{label}</span>
+              {id === "sourcing" && awaitingSignalsCount > 0 && <span className="sidebar-count">{awaitingSignalsCount}<span className="sr-only"> to review</span></span>}
             </button>
-            <button
-              type="button"
-              className={`sidebar-nav-button ${workspaceLens === "sourcing" ? "active" : ""}`}
-              aria-pressed={workspaceLens === "sourcing"}
-              onClick={() => changeWorkspaceLens("sourcing")}
-            >
-              <Radar size={16} strokeWidth={1.5} />
-              <span>Sourcing</span>
-              {awaitingSignalsCount > 0 ? <span className="sidebar-count active" aria-hidden="true">{awaitingSignalsCount}</span> : signals.length > 0 ? <span className="sidebar-count" aria-hidden="true">{signals.length}</span> : null}
-            </button>
-            <button
-              type="button"
-              className={`sidebar-nav-button ${workspaceLens === "decision-lab" ? "active" : ""}`}
-              aria-pressed={workspaceLens === "decision-lab"}
-              onClick={() => changeWorkspaceLens("decision-lab")}
-            >
-              <Scale size={16} strokeWidth={1.5} />
-              <span>Decision Lab</span>
-            </button>
-            <Link href="/onboarding" className="sidebar-nav-button">
-              <FolderPlus size={16} strokeWidth={1.5} />
-              <span>New workspace</span>
-            </Link>
-          </div>
-        )}
+          ))}
+        </nav>
+      )}
 
-        <div className="sidebar-group">
-          <span className="sidebar-group-label">Workspace</span>
-          <FieldGuide />
-          {organization && organization.deletion_status !== "pending" && (
-            <>
-              <SubscriptionPanel organizationId={organization.id} role={role} />
-              <ProductSlackNotifications key={`${organization.id}:${role}`} organizationId={organization.id} role={role} readResponse={responseData} onToggle={closeOtherHeaderPopovers} />
-            </>
-          )}
-        </div>
-
-        {role === "admin" && organization && organization.deletion_status !== "pending" && (
-          <div className="sidebar-group">
-            <span className="sidebar-group-label">Administration</span>
-            <ProductBudget key={organization.id} organizationId={organization.id} readResponse={responseData} />
-            <ProductInvite organizationId={organization.id} />
-            <ProductTeamAccess key={`team:${organization.id}`} organizationId={organization.id} />
-            <ProductOrganizationExport key={`export:${organization.id}`} organizationId={organization.id} />
-            <ProductOrganizationLifecycle key={`lifecycle:${organization.id}`} organization={organization} onPendingChange={onOrganizationPendingChange} />
-          </div>
-        )}
-      </nav>
-
-      <div className="sidebar-footer">
-        <span className="product-user">
-          <span className="avatar small neutral">{initials}</span>
-          <span>
-            <strong>{currentUser.displayName}</strong>
-            <small>{role || "Checking access"}</small>
-          </span>
-        </span>
+      <div className="sidebar-nav secondary">
+        {workspaceReady && organization && <SettingsNavButton key={organization.id} organizationId={organization.id} active={workspaceLens === "settings"} onOpen={(section) => changeWorkspaceLens("settings", section)} />}
+        <FieldGuide />
       </div>
+
+      <AccountMenu displayName={currentUser.displayName} email={currentUser.email} role={role} density={density} onToggleDensity={toggleDensity} />
     </aside>
 
-    <div className="workspace-main">
-      <header className="product-topbar">
-        <div className="topbar-context">
-          {organization && organization.deletion_status !== "pending" ? (
-            <div className="topbar-breadcrumb">
-              <span className="topbar-org-name">{organization.name}</span>
-              <span className="topbar-sep" aria-hidden="true">/</span>
-              <span className="topbar-view-name">
-                {workspaceLens === "discovery" ? "Discovery" : workspaceLens === "sourcing" ? "Sourcing" : "Decision Lab"}
-              </span>
-            </div>
-          ) : organization ? (
-            <span className="topbar-org-meta">
-              <ShieldCheck size={16} strokeWidth={1.5} />
-              <span>{organization.name} access paused</span>
-            </span>
-          ) : (
-            <span className="topbar-org-meta">Workspace setup</span>
-          )}
-        </div>
-        <div className="product-header-actions">
-          {organization && organization.deletion_status !== "pending" && (
-            <span className="topbar-stat">
-              <Activity size={14} strokeWidth={1.5} />
-              <span>{companies.length} {companies.length === 1 ? "company" : "companies"}</span>
-            </span>
-          )}
-          {organization && organization.deletion_status !== "pending" && role !== "viewer" && (
-            <button id="intake-open-header" className="primary-button" onClick={() => { openIntake(); setIntakeError(""); }}>
-              <Plus size={16} strokeWidth={1.5} />
-              <span>Add company</span>
-            </button>
-          )}
-        </div>
-      </header>
-
+    <main className="workspace-main" id="workspace-main" tabIndex={-1}>
       <div className="workspace-content">
-    {organizations.length > 0 && !organization && !loadingOrganizations && <section className="product-org-picker"><span className="section-kicker">Select workspace</span><p>You belong to more than one investment team. Choose where this research should live.</p><div>{organizations.map((item) => <button key={item.id} className="org-choice" onClick={() => void loadOrganizations(item.id)}><BriefcaseBusiness size={16} strokeWidth={1.5} /><span>{item.name}</span><ArrowUpRight size={16} strokeWidth={1.5} /></button>)}</div></section>}
+    {organizations.length > 0 && !organization && !loadingOrganizations && !accessIssue && !pageError && <section className="product-org-picker"><h1>Choose a workspace</h1><p>You belong to more than one investment team.</p><div>{organizations.map((item) => <button key={item.id} className="org-choice" onClick={() => void loadOrganizations(item.id)}><span>{item.name}</span><ArrowUpRight size={16} strokeWidth={1.5} /></button>)}</div></section>}
 
-    {loadingOrganizations && !wakingUp && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={16} strokeWidth={1.5} />Checking your private workspace…</section>}
-    {wakingUp && <section className="product-state-card" role="status" aria-live="polite"><LoaderCircle className="spin" size={16} strokeWidth={1.5} /><div><strong>Waking up workspace engine (~30–60 s)…</strong><p>The free-tier API spins down when idle. Retrying automatically — no saved work is lost.</p></div><button type="button" className="secondary-button" onClick={() => { wakeRetryCount.current = 0; void loadOrganizations(); }}>Retry now</button></section>}
-    {!loadingOrganizations && !wakingUp && !organization && !organizations.length && !pageError && (
+    {loadingOrganizations && !wakingUp && <section className="product-state-card" role="status"><LoaderCircle className="spin" size={16} strokeWidth={1.5} />Opening your workspace…</section>}
+    {wakingUp && <section className="workspace-state" role="status" aria-live="polite"><h1>Starting the service</h1><p>It goes to sleep when nobody is using it and takes up to a minute to start. This page keeps trying by itself. Nothing you saved is lost.</p><div className="status-actions"><button type="button" className="secondary-button" onClick={() => { wakeRetryCount.current = 0; void loadOrganizations(new URLSearchParams(window.location.search).get("organizationId") || undefined); }}>Try now</button><LoaderCircle className="spin" size={16} strokeWidth={1.5} /></div></section>}
+
+    {accessIssue === "revoked" && !loadingOrganizations && <section className="workspace-state" role="alert">
+      <h1>You don’t have access to this workspace</h1>
+      <p>You may have been removed from it, or the link belongs to a workspace you haven’t joined. Ask one of its administrators to invite {currentUser.email}.</p>
+      <div className="status-actions">
+        <button type="button" className="primary-button" onClick={() => void loadOrganizations()}>Open my workspaces</button>
+        <form action="/api/auth/logout" method="post"><button type="submit" className="secondary-button">Use a different account</button></form>
+      </div>
+    </section>}
+    {accessIssue === "session" && !loadingOrganizations && <section className="workspace-state" role="alert">
+      <h1>Your session has ended</h1>
+      <p>Sign in again to carry on. Everything you saved is still here.</p>
+      <div className="status-actions">
+        <form action="/api/auth/logout" method="post"><input type="hidden" name="return_to" value="/login" /><button type="submit" className="primary-button">Sign in again</button></form>
+      </div>
+    </section>}
+    {pageError && !organization && !loadingOrganizations && <section className="workspace-state" role="alert">
+      <h1>We can’t reach your workspace</h1>
+      <p>The service isn’t answering right now. Your research is safe, and nothing needs to be redone.</p>
+      <div className="status-actions">
+        <button type="button" className="primary-button" onClick={retryPageError}>Try again</button>
+        <form action="/api/auth/logout" method="post"><button type="submit" className="secondary-button">Sign out</button></form>
+      </div>
+      <p className="state-detail">{pageError}</p>
+    </section>}
+
+    {!loadingOrganizations && !wakingUp && !organization && !organizations.length && !pageError && !accessIssue && (
       <OnboardingWizard
         userEmail={currentUser.email}
         onCreated={(data, options) => {
@@ -1621,43 +1582,35 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
         }}
       />
     )}
-    {pageError && <div className="product-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} /><span>{pageError}</span><button className="secondary-button" onClick={retryPageError}>Retry</button></div>}
+    {pageError && organization && <div className="product-error" role="alert"><CircleAlert size={16} strokeWidth={1.5} /><span>{pageError}</span><button className="secondary-button" onClick={retryPageError}>Retry</button></div>}
 
     {organization?.deletion_status === "pending" && <section className="product-deletion-state" aria-labelledby="deletion-state-title">
-      <div className="product-deletion-state-copy"><span className="section-kicker"><ShieldCheck size={16} strokeWidth={1.5} /> Workspace access paused</span><h2 id="deletion-state-title">{organization.name} is scheduled for deletion</h2><p>This workspace is read-only. Its members can no longer run research, send notifications, or change records. An administrator can restore it before the recovery deadline.</p>{organization.purge_after && <p className="deletion-deadline">Permanent deletion is scheduled for <time dateTime={organization.purge_after}>{new Date(organization.purge_after).toLocaleString()}</time>.</p>}</div>
+      <div className="product-deletion-state-copy"><h1 id="deletion-state-title">{organization.name} is scheduled for deletion</h1><p>This workspace is read-only. Its members can no longer run research, send notifications, or change records. An administrator can restore it before the recovery deadline.{organizations.length > 1 ? " You can switch to another workspace from the menu." : ""}</p>{organization.purge_after && <p className="deletion-deadline">Permanent deletion is scheduled for <time dateTime={organization.purge_after}>{new Date(organization.purge_after).toLocaleString()}</time>.</p>}</div>
       {role === "admin" && <ProductOrganizationLifecycle key={`lifecycle-pending:${organization.id}`} organization={organization} onPendingChange={onOrganizationPendingChange} />}
     </section>}
 
     {organization && organization.deletion_status !== "pending" && <section className="product-workarea">
-      {workspaceLens === "decision-lab" ? (
+      {workspaceLens === "settings" ? (
+        <SettingsView organization={organization} role={role} members={members} section={settingsSection} onSection={(section) => changeWorkspaceLens("settings", section)} onPendingChange={onOrganizationPendingChange} />
+      ) : workspaceLens === "decision-lab" ? (
         <DecisionLab key={organization.id} companies={companies} organizationId={organization.id} role={role} onOpen={(companyId) => void openCompany(companyId)} onAccessRevoked={clearRevokedOrganization} />
       ) : workspaceLens === "sourcing" ? (
         <div className="sourcing-workspace">
           <div className="product-section-heading">
             <div>
-              <h2>Signal sourcing</h2>
-              <p>Scan public repositories, research papers, and cohorts, then review every signal before promoting it to diligence</p>
-            </div>
-            <div className="sourcing-summary-pills">
-              <span className="meta-pill">{awaitingSignalsCount} awaiting review</span>
-              <span className="meta-pill accent">{acceptedSignalsCount} accepted</span>
-              <span className="meta-pill">{signals.length} total</span>
+              <h1>Sourcing</h1>
+              <p>Scan public sources, review what comes back, and turn the good ones into company records.</p>
             </div>
           </div>
 
           <section className="surface-card sourcing-review-panel" aria-label="Tenant sourcing review queue">
             <div className="sourcing-card-header">
               <div>
-                <h3>Public source scan</h3>
-                <p>GitHub, arXiv, and accelerator cohorts run free. Web sources activate when search spend is enabled.</p>
-              </div>
-              <div className="sourcing-source-tags" aria-label="Supported scanner sources">
-                <span className="source-tag live">GitHub</span>
-                <span className="source-tag live">arXiv</span>
-                <span className="source-tag live">Accelerators</span>
-                <span className="source-tag">Web &amp; X</span>
+                <h2>Scan public sources</h2>
+                <p>GitHub, arXiv and accelerator cohorts are free to scan. Web and X results need a search budget{role === "admin" ? <>, set in <button type="button" className="text-button" onClick={() => changeWorkspaceLens("settings", "budget")}>Settings</button></> : ", which an administrator sets"}.</p>
               </div>
             </div>
+            {role === "viewer" && <p className="watchlist-empty">You have read-only access, so scanning is turned off for you.</p>}
             {role !== "viewer" && (
               <div className="scanner-query">
                 <label>
@@ -1669,26 +1622,25 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
                 </button>
               </div>
             )}
-            {signalJob && <div className="watchlist-row sourcing-job" role="status" aria-live="polite"><span><strong>{labelizeJob(signalJob.status)} ({labelizeJob(signalJob.current_stage || "sources")})</strong><small>{signalJob.failure?.detail || (signalJob.status === "queued" ? "Saved safely and waiting for a sourcing worker." : signalJob.status === "running" ? "Progress is saved and can resume after a service restart." : signalJob.status === "awaiting_review" ? "Review the completed source results before deciding whether to retry." : "Sourcing job status")}</small>{signalJobError && <small className="job-error">{signalJobError}</small>}</span>{signalJob.recovery_actions?.includes("retry") && role !== "viewer" && <button className="secondary-button" onClick={() => void retrySourcingJob()}><RefreshCw size={13} /> Retry scan</button>}{signalJob.recovery_actions?.includes("cancel") && role !== "viewer" && <button className="secondary-button" onClick={() => void cancelSourcingJob()}>Cancel scan</button>}{["succeeded", "partial", "failed", "cancelled", "awaiting_review"].includes(signalJob.status) && <button className="icon-button" aria-label="Dismiss sourcing job status" onClick={() => setSignalJob(null)}><X size={15} /></button>}</div>}
+            {signalJob && <div className="watchlist-row sourcing-job" role="status" aria-live="polite"><span><strong>{labelizeJob(signalJob.status)}: {labelizeJob(signalJob.current_stage || "sources")}</strong><small>{signalJob.failure?.detail || (signalJob.status === "queued" ? "Saved safely and waiting for a sourcing worker." : signalJob.status === "running" ? "Progress is saved and can resume after a service restart." : signalJob.status === "awaiting_review" ? "Review the completed source results before deciding whether to retry." : "Sourcing job status")}</small>{signalJobError && <small className="job-error">{signalJobError}</small>}</span>{signalJob.recovery_actions?.includes("retry") && role !== "viewer" && <button className="secondary-button" onClick={() => void retrySourcingJob()}><RefreshCw size={13} /> Retry scan</button>}{signalJob.recovery_actions?.includes("cancel") && role !== "viewer" && <button className="secondary-button" onClick={() => void cancelSourcingJob()}>Cancel scan</button>}{["succeeded", "partial", "failed", "cancelled", "awaiting_review"].includes(signalJob.status) && <button className="icon-button" aria-label="Dismiss sourcing job status" onClick={() => setSignalJob(null)}><X size={15} /></button>}</div>}
             {signalError && <p className="saved-search-error" role="alert">{signalError}</p>}
             {((signalError.toLowerCase().includes("budget") || signalError.toLowerCase().includes("spending") || signalError.toLowerCase().includes("paid search is disabled")) || ["provider_budget_not_configured", "budget_cap_exceeded"].includes(signalJob?.failure?.code || "")) && role !== "viewer" && <button className="secondary-button" disabled={signalBusy || !signalQuery.trim()} onClick={() => void runSignalPreview(true)}>Run with GitHub, arXiv, and accelerator sources</button>}
             {signalMessage && <p className="saved-search-message" role="status">{signalMessage}</p>}
             {Object.keys(signalCoverageErrors).length > 0 && <p className="watchlist-message signal-coverage" role="status">Partial coverage: {Object.keys(signalCoverageErrors).length} source{Object.keys(signalCoverageErrors).length === 1 ? "" : "s"} unavailable ({Object.keys(signalCoverageErrors).map(labelizeJob).join(", ")}). Successful results are ready for review.</p>}
             {signalSpendUncertain && <p className="saved-search-error signal-uncertain" role="alert">A paid search response may have been lost. Its reserved cost was retained; review before retrying.</p>}
-            {signalPreview.length > 0 && <div className="sourcing-queue-list"><div className="watchlist-row sourcing-preview-bar"><strong>{signalPreview.length} preview results</strong><span>{signalAccept.size} accept, {signalDismiss.size} dismiss, {signalPreview.length - signalAccept.size - signalDismiss.size} undecided</span><button className="primary-button" disabled={signalBusy || signalAccept.size + signalDismiss.size !== signalPreview.length} onClick={() => void commitSignalReview()}>Save review</button></div>{signalPreview.map((signal) => { const accepted = signalAccept.has(signal.signal_id), dismissed = signalDismiss.has(signal.signal_id); return <div className="watchlist-row" key={signal.signal_id}><span><strong>{signal.title}</strong><small>{labelizeJob(signal.source)} — score {Math.round(signal.score)} — {signal.summary || "No summary supplied"}</small>{safeHref(signal.source_url) && <a href={safeHref(signal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={11} /></a>}</span><div className="signal-row-actions"><button className="secondary-button" aria-pressed={accepted} onClick={() => { setSignalAccept((items) => new Set([...items, signal.signal_id])); setSignalDismiss((items) => { const next = new Set(items); next.delete(signal.signal_id); return next; }); }}>Accept</button><button className="secondary-button" aria-pressed={dismissed} onClick={() => { setSignalDismiss((items) => new Set([...items, signal.signal_id])); setSignalAccept((items) => { const next = new Set(items); next.delete(signal.signal_id); return next; }); }}>Dismiss</button></div></div>; })}</div>}
+            {signalPreview.length > 0 && <div className="sourcing-queue-list"><div className="watchlist-row sourcing-preview-bar"><strong>{signalPreview.length} preview results</strong><span>{signalAccept.size} accept, {signalDismiss.size} dismiss, {signalPreview.length - signalAccept.size - signalDismiss.size} undecided</span><button className="primary-button" disabled={signalBusy || signalAccept.size + signalDismiss.size !== signalPreview.length} onClick={() => void commitSignalReview()}>Save review</button></div>{signalPreview.map((signal) => { const accepted = signalAccept.has(signal.signal_id), dismissed = signalDismiss.has(signal.signal_id); return <div className="watchlist-row" key={signal.signal_id}><span><strong>{signal.title}</strong><small>{labelizeJob(signal.source)}, score {Math.round(signal.score)}. {signal.summary || "No summary supplied."}</small>{safeHref(signal.source_url) && <a href={safeHref(signal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={11} /></a>}</span><div className="signal-row-actions"><button className="secondary-button" aria-pressed={accepted} onClick={() => { setSignalAccept((items) => new Set([...items, signal.signal_id])); setSignalDismiss((items) => { const next = new Set(items); next.delete(signal.signal_id); return next; }); }}>Accept</button><button className="secondary-button" aria-pressed={dismissed} onClick={() => { setSignalDismiss((items) => new Set([...items, signal.signal_id])); setSignalAccept((items) => { const next = new Set(items); next.delete(signal.signal_id); return next; }); }}>Dismiss</button></div></div>; })}</div>}
           </section>
 
           <section className="surface-card sourcing-stored-card" aria-label="Stored sourcing queue">
             <div className="sourcing-card-header">
               <div>
-                <h3>Review queue</h3>
-                <p>Accept promising signals to promote them into private company dossiers</p>
+                <h2>Review queue <span>{reviewQueue.length}</span></h2>
+                <p>Accept a signal, then promote it to start a company record.</p>
               </div>
-              <span className="meta-pill">{signals.filter((signal) => signal.status === "raw" || signal.status === "accepted").length} active</span>
             </div>
             <div className="sourcing-queue-list">
-              {signals.filter((signal) => signal.status === "raw" || signal.status === "accepted").map((signal) => <div className="watchlist-row" key={signal.signal_id}><span><strong>{signal.title}</strong><small>{labelizeJob(signal.source)}, {dateLabel(signal.observed_at)}, {signal.status}{signal.reviewed_by ? ` — reviewed by ${signal.reviewed_by}` : ""}</small>{safeHref(signal.source_url) && <a href={safeHref(signal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={11} /></a>}</span><div className="signal-row-actions">{role !== "viewer" && (signal.status === "accepted" ? <button className="primary-button" disabled={promotionBusy} onClick={() => openSignalPromotion(signal)}>Promote to diligence</button> : <><button className="secondary-button" disabled={signalBusy} onClick={() => void reviewStoredSignal(signal.signal_id, "accepted")}>Accept</button><button className="secondary-button" disabled={signalBusy} onClick={() => void reviewStoredSignal(signal.signal_id, "dismissed")}>Dismiss</button></>)}</div></div>)}
-              {!signals.filter((signal) => signal.status === "raw" || signal.status === "accepted").length && <p className="watchlist-empty">No sourcing signals awaiting review. Run a query above to populate this queue.</p>}
+              {reviewQueue.map((signal) => <div className="watchlist-row" key={signal.signal_id}><span><strong>{signal.title}</strong><small>{labelizeJob(signal.source)}, {dateLabel(signal.observed_at)}, {signal.status === "raw" ? "not reviewed" : signal.status}{signal.reviewed_by ? ` by ${signal.reviewed_by.replace(/^user:/, "")}` : ""}</small>{safeHref(signal.source_url) && <a href={safeHref(signal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={11} /></a>}</span><div className="signal-row-actions">{role !== "viewer" && (signal.status === "accepted" ? <button className="primary-button" disabled={promotionBusy} onClick={() => openSignalPromotion(signal)}>Promote to diligence</button> : <><button className="secondary-button" disabled={signalBusy} onClick={() => void reviewStoredSignal(signal.signal_id, "accepted")}>Accept</button><button className="secondary-button" disabled={signalBusy} onClick={() => void reviewStoredSignal(signal.signal_id, "dismissed")}>Dismiss</button></>)}</div></div>)}
+              {!reviewQueue.length && <p className="watchlist-empty">Nothing is waiting for review.{role !== "viewer" && " Scan public sources above to find something."}</p>}
             </div>
           </section>
         </div>
@@ -1696,22 +1648,20 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       <>
       <div className="product-section-heading">
         <div>
-          <h2>Pipeline &amp; dossiers</h2>
-          <p>Filter your private deal ledger and inspect primary evidence, partner ratings, and committee notes</p>
+          <h1>Companies</h1>
+          <p>{firstRun ? "Your research records will be listed here." : pageError && !companies.length ? "The list didn’t load, so nothing is shown here yet." : `${companies.length}${nextCursor ? "+" : ""} ${companies.length === 1 && !nextCursor ? "company" : "companies"}${filtersActive ? " match your filters" : " in your pipeline"}`}</p>
         </div>
-        {awaitingSignalsCount > 0 && (
-          <button type="button" className="secondary-button" onClick={() => changeWorkspaceLens("sourcing")}>
-            <Radar size={15} strokeWidth={1.5} />
-            <span>{awaitingSignalsCount} sourcing {awaitingSignalsCount === 1 ? "signal" : "signals"} to review</span>
-          </button>
-        )}
+        <div className="heading-actions">
+          {awaitingSignalsCount > 0 && <button type="button" className="secondary-button" onClick={() => changeWorkspaceLens("sourcing")}>Review {awaitingSignalsCount} sourcing {awaitingSignalsCount === 1 ? "signal" : "signals"}</button>}
+          {role !== "viewer" && !firstRun && <button id="intake-open-header" type="button" className="primary-button" onClick={() => { openIntake(); setIntakeError(""); }}><Plus size={16} strokeWidth={1.5} /> Add company</button>}
+        </div>
       </div>
 
-      {!loadingCompanies && companies.length === 0 && !query.trim() && !sectorFilter.trim() && !stageFilter.trim() && !pageError && <section className="first-run-panel" aria-labelledby="first-run-title"><div className="first-run-heading"><div><span className="section-kicker">Getting started</span><h3 id="first-run-title">{role === "viewer" ? "Your team’s research will show up here." : "Start with one company you’re curious about."}</h3><p>{role === "viewer" ? "You have read-only access. Ask a workspace admin to add a company or adjust your role if you need to contribute." : "Use a name and a deck or notes you already have. We’ll build a private research record around what you provide."}</p></div></div><div className="first-run-steps"><article><span>Step 1</span><div><strong>{role === "viewer" ? "Explore when records arrive" : "Add a company"}</strong><small>{role === "viewer" ? "Open a company to review its evidence, notes, and decisions." : "Start an intake with founder details and deck text or a file."}</small></div>{role !== "viewer" && <button id="intake-open-first-run" type="button" className="first-run-action" onClick={() => { openIntake(); setIntakeError(""); }}>Start intake <ArrowUpRight size={14} strokeWidth={1.5} /></button>}</article><article><span>Step 2</span><div><strong>{role === "admin" ? "Invite your team" : role === "member" ? "Share the workspace" : "Keep your admin in the loop"}</strong><small>{role === "admin" ? "Create an email-matched invitation from the Invite control in the sidebar." : role === "member" ? "Research, notes, and decisions are shared with your fund." : "An admin can invite collaborators or change access."}</small></div>{role === "admin" && <span className="first-run-hint"><UserPlus size={14} strokeWidth={1.5} /> Invite in sidebar</span>}</article><article><span>Step 3</span><div><strong>Follow the evidence</strong><small>Review source trails and claims, then add notes, tasks, or a watchlist.</small></div></article></div><p className="first-run-footnote"><ShieldCheck size={16} strokeWidth={1.5} /> This workspace is live and starts empty. No sample companies or research are shown.</p></section>}
+      {firstRun && !recordOpen && <section className="first-run-panel" aria-labelledby="first-run-title"><div className="first-run-heading"><div><h2 id="first-run-title">{role === "viewer" ? "Your team’s research will show up here." : "Start with one company you’re curious about."}</h2><p>{role === "viewer" ? "You have read-only access. Ask a workspace admin to add a company or adjust your role if you need to contribute." : "Use a name and a deck or notes you already have. We’ll build a private research record around what you provide."}</p></div></div><div className="first-run-steps"><article><div><strong>{role === "viewer" ? "Explore when records arrive" : "Add a company"}</strong><small>{role === "viewer" ? "Open a company to review its evidence, notes, and decisions." : "Start an intake with founder details and deck text or a file."}</small></div>{role !== "viewer" && <button id="intake-open-first-run" type="button" className="secondary-button first-run-action" onClick={() => { openIntake(); setIntakeError(""); }}>Add a company</button>}</article><article><div><strong>{role === "admin" ? "Invite your team" : role === "member" ? "Share the workspace" : "Keep your admin in the loop"}</strong><small>{role === "admin" ? "Each invitation link works for one email address." : role === "member" ? "Research, notes, and decisions are shared with your fund." : "An admin can invite collaborators or change access."}</small></div>{role === "admin" && <button type="button" className="secondary-button first-run-action" onClick={() => changeWorkspaceLens("settings", "team")}>Invite people</button>}</article><article><div><strong>Follow the evidence</strong><small>Review source trails and claims, then add notes, tasks, or a watchlist.</small></div></article></div><p className="first-run-footnote"><ShieldCheck size={16} strokeWidth={1.5} /> This workspace is live and starts empty. No sample companies or research are shown.</p></section>}
 
-      {job && <section className={`job-banner ${isTerminal ? "terminal" : ""}`} aria-live="polite"><span className="job-pulse" /><div className="job-banner-copy"><strong>{labelizeJob(job.status)} — {job.current_stage ? labelizeJob(job.current_stage) : "Saved job"}</strong><small>{job.status === "queued" ? "Saved safely and waiting for an evaluation worker to claim it." : job.failure?.detail || (isTerminal ? "The saved job has reached a terminal state." : "Progress is saved and will resume if the service restarts.")}</small>{jobError && <small className="job-error">{jobError}</small>}<div className="job-progress" role="progressbar" aria-label="Evaluation progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((job.progress ?? 0) * 100)}><span style={{ width: `${Math.round((job.progress ?? 0) * 100)}%` }} /></div>{(job.stages ?? []).length > 0 && <span className="job-stage-list">{(job.stages ?? []).map((stage) => `${labelizeJob(stage.stage)}: ${labelizeJob(stage.status)}`).join("  /  ")}</span>}</div>{!isTerminal && role !== "viewer" && job.recovery_actions?.includes("cancel") && <button className="secondary-button" onClick={cancelJob}>Cancel</button>}{isTerminal && role !== "viewer" && job.recovery_actions?.includes("retry") && <button className="secondary-button" onClick={retryJob}><RefreshCw size={13} /> Retry stages</button>}{isTerminal && <button className="icon-button" aria-label="Dismiss job status" onClick={() => setJob(null)}><X size={15} /></button>}</section>}
+      {job && <section className={`job-banner ${isTerminal ? "terminal" : ""}`} aria-live="polite"><span className="job-pulse" /><div className="job-banner-copy"><strong>{labelizeJob(job.status)}: {job.current_stage ? labelizeJob(job.current_stage) : "Saved job"}</strong><small>{job.status === "queued" ? "Saved safely and waiting for an evaluation worker to claim it." : job.failure?.detail || (isTerminal ? "The saved job has reached a terminal state." : "Progress is saved and will resume if the service restarts.")}</small>{jobError && <small className="job-error">{jobError}</small>}<div className="job-progress" role="progressbar" aria-label="Evaluation progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round((job.progress ?? 0) * 100)}><span style={{ width: `${Math.round((job.progress ?? 0) * 100)}%` }} /></div>{(job.stages ?? []).length > 0 && <span className="job-stage-list">{(job.stages ?? []).map((stage) => `${labelizeJob(stage.stage)}: ${labelizeJob(stage.status)}`).join(", ")}</span>}</div>{!isTerminal && role !== "viewer" && job.recovery_actions?.includes("cancel") && <button className="secondary-button" onClick={cancelJob}>Cancel</button>}{isTerminal && role !== "viewer" && job.recovery_actions?.includes("retry") && <button className="secondary-button" onClick={retryJob}><RefreshCw size={13} /> Retry stages</button>}{isTerminal && <button className="icon-button" aria-label="Dismiss job status" onClick={() => setJob(null)}><X size={15} /></button>}</section>}
 
-      <div className="product-columns">
+      {(!firstRun || recordOpen) && <div className="product-columns" data-record={recordOpen ? "open" : undefined}>
         <section className="product-list-panel" aria-label="Company search results">
           <div className="surface-card pipeline-card">
             <form className="command-filter-bar" onSubmit={(event) => { event.preventDefault(); setNextCursor(null); void loadCompanies(); }}>
@@ -1722,67 +1672,56 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
               <input className="command-filter-input" value={sectorFilter} onChange={(event) => setSectorFilter(event.target.value)} aria-label="Filter by sector" placeholder="Sector" maxLength={120} />
               <input className="command-filter-input" value={stageFilter} onChange={(event) => setStageFilter(event.target.value)} aria-label="Filter by stage" placeholder="Stage" maxLength={80} />
               <button type="submit" className="secondary-button">Filter</button>
+              <div className="company-view-toggle" role="group" aria-label="Company result view">
+                <button type="button" aria-pressed={discoveryView === "list"} onClick={() => setDiscoveryView("list")}>List</button>
+                <button type="button" aria-pressed={discoveryView === "map"} onClick={() => setDiscoveryView("map")}>By stage</button>
+              </div>
             </form>
 
-            <div className="company-view-toolbar">
-              <span className="toolbar-count">{companies.length} {companies.length === 1 ? "company" : "companies"}</span>
-              <div className="company-view-toggle" role="group" aria-label="Company result view">
-                <button type="button" aria-pressed={discoveryView === "list"} onClick={() => setDiscoveryView("list")}><Rows3 size={14} strokeWidth={1.5} /> List</button>
-                <button type="button" aria-pressed={discoveryView === "map"} onClick={() => setDiscoveryView("map")}><Radar size={14} strokeWidth={1.5} /> Map</button>
-              </div>
-            </div>
-
             {loadingCompanies && <div className="product-state-card compact" role="status"><LoaderCircle className="spin" size={16} strokeWidth={1.5} />Loading companies…</div>}
-            {!loadingCompanies && !companies.length && !pageError && <div className="product-empty"><h3>{query.trim() || sectorFilter.trim() || stageFilter.trim() ? "No matching companies" : "No companies in your pipeline"}</h3><p>{query.trim() || sectorFilter.trim() || stageFilter.trim() ? "Try broadening the name, sector, or stage filter." : "Add a company with a pitch deck or notes to open your first evidence dossier."}</p>{query.trim() || sectorFilter.trim() || stageFilter.trim() ? <button className="secondary-button" onClick={() => { setQuery(""); setSectorFilter(""); setStageFilter(""); setNextCursor(null); void loadCompanies(null, "", { sector: "", stage: "" }); }}>Clear filters</button> : role !== "viewer" && <button id="intake-open-empty" className="primary-button" onClick={() => openIntake()}><Plus size={16} strokeWidth={1.5} /> Add first company</button>}</div>}
-            {discoveryView === "list" ? (
-              <div className="company-result-list">
-                {companies.map((company) => {
-                  const isActive = selectedCompany?.company.company_id === company.company_id;
-                  return (
-                    <button
-                      className={`company-result ${isActive ? "active" : ""}`}
-                      aria-current={isActive ? "true" : undefined}
-                      key={company.company_id}
-                      onClick={() => void openCompany(company.company_id)}
-                    >
-                      <span className="company-monogram" aria-hidden="true">{companyMonogram(company.name)}</span>
-                      <span className="company-main">
-                        <strong>{company.name}</strong>
-                        <span className="company-meta-tags">
-                          {company.sector && <span>{company.sector}</span>}
-                          {company.stage && <span>{company.stage}</span>}
-                          {company.geography && <span>{company.geography}</span>}
-                          {!company.sector && !company.stage && !company.geography && <span>Profile pending</span>}
-                        </span>
-                      </span>
-                      <span className="company-row-right">
-                        {company.pipeline_stage && <span className="stage-chip">{labelizeJob(company.pipeline_stage)}</span>}
-                        <span className="company-updated">{dateLabel(company.updated_at)}</span>
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            ) : companies.length > 0 ? (
+            {!loadingCompanies && !companies.length && !pageError && <div className="product-empty"><h2>{filtersActive ? "No companies match" : "No companies in your pipeline"}</h2><p>{filtersActive ? "Try a broader name, sector or stage." : "Add a company with a pitch deck or notes to start its record."}</p>{filtersActive ? <button className="secondary-button" onClick={clearFilters}>Clear filters</button> : role !== "viewer" && <button id="intake-open-empty" className="primary-button" onClick={() => openIntake()}><Plus size={16} strokeWidth={1.5} /> Add first company</button>}</div>}
+            {companies.length > 0 && (discoveryView === "list" ? (
+              <table className="company-table">
+                <caption className="sr-only">Companies in your pipeline</caption>
+                <thead><tr><th scope="col">Company</th><th scope="col" className="col-detail">Sector</th><th scope="col" className="col-detail">Round</th><th scope="col" className="col-detail">Location</th><th scope="col">Pipeline</th><th scope="col" className="col-detail">Updated</th></tr></thead>
+                <tbody>
+                  {companies.map((company) => {
+                    const isActive = selectedCompany?.company.company_id === company.company_id;
+                    return (
+                      <tr key={company.company_id} data-active={isActive || undefined}>
+                        <th scope="row">
+                          <button type="button" className="company-open" data-company-id={company.company_id} aria-current={isActive ? "true" : undefined} onClick={() => void openCompany(company.company_id)}>{company.name}</button>
+                          <span className="company-sub">{[company.sector, company.stage].filter(Boolean).join(", ") || "No profile yet"}</span>
+                        </th>
+                        <td className="col-detail">{company.sector || "Not set"}</td>
+                        <td className="col-detail">{company.stage || "Not set"}</td>
+                        <td className="col-detail">{company.geography || "Not set"}</td>
+                        <td>{company.pipeline_stage ? labelizeJob(company.pipeline_stage) : "Not set"}</td>
+                        <td className="col-detail">{dateLabel(company.updated_at)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            ) : (
               <div className="discovery-map-frame">
                 <DiscoveryMap companies={companies} onOpen={(companyId) => void openCompany(companyId)} />
               </div>
-            ) : (
-              <p className="saved-search-empty">Add or filter companies to plot them on the map.</p>
-            )}
-            {nextCursor && !loadingCompanies && <div className="pipeline-card-footer"><button className="secondary-button product-load-more" onClick={() => void loadCompanies(nextCursor)}><ArrowDownRight size={16} strokeWidth={1.5} /> Load more companies</button></div>}
+            ))}
+            {nextCursor && !loadingCompanies && <div className="pipeline-card-footer"><button className="secondary-button product-load-more" onClick={() => void loadCompanies(nextCursor)}><ArrowDownRight size={16} strokeWidth={1.5} /> Load more</button></div>}
           </div>
 
+          <div className="list-tools">
           <section className="surface-card research-tools-card" aria-label="Search tools">
             <div className="card-tab-bar" role="tablist" aria-label="Search tools">
               <button type="button" role="tab" aria-selected={researchTab === "saved"} className={researchTab === "saved" ? "active" : ""} onClick={() => setResearchTab("saved")}>
                 Saved filters <span className="tab-count">{savedSearches.length}</span>
               </button>
               <button type="button" role="tab" aria-selected={researchTab === "semantic"} className={researchTab === "semantic" ? "active" : ""} onClick={() => setResearchTab("semantic")}>
-                Semantic search
+                By meaning
               </button>
               <button type="button" role="tab" aria-selected={researchTab === "nl"} className={researchTab === "nl" ? "active" : ""} onClick={() => setResearchTab("nl")}>
-                Natural-language filter
+                Ask in words
               </button>
             </div>
             <div className="research-tools-body">
@@ -1792,7 +1731,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
                   {savedSearchError && <p className="saved-search-error" role="alert">{savedSearchError}</p>}
                   {savedSearchMessage && <p className="saved-search-message" role="status">{savedSearchMessage}</p>}
                   {savedSearches.length > 0 && <ul className="saved-search-list">{savedSearches.map((savedSearch) => <li key={savedSearch.saved_search_id}><button className="saved-search-apply" onClick={() => applySavedSearch(savedSearch)}><Search size={14} strokeWidth={1.5} /><span><strong>{savedSearch.name}</strong><small>{savedSearch.query || "All companies"}</small></span></button>{role !== "viewer" && <button className="icon-button" aria-label={`Remove saved search ${savedSearch.name}`} onClick={() => void deleteSavedSearch(savedSearch.saved_search_id)}><X size={14} strokeWidth={1.5} /></button>}</li>)}</ul>}
-                  {!savedSearches.length && !savedSearchError && <p className="saved-search-empty">Save the active filters above to reuse them in one click.</p>}
+                  {!savedSearches.length && !savedSearchError && <p className="saved-search-empty">Set the filters above, then save them here to reuse them.</p>}
                 </section>
               )}
               {researchTab === "semantic" && (
@@ -1804,22 +1743,31 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
             </div>
           </section>
 
-          <section className="surface-card watchlist-panel"><header><div><h3>Watchlist <span>{watchlists.length}</span></h3><small>Daily public checks queue automatically when the worker is awake</small></div></header>{watchlistError && <p className="watchlist-error" role="alert">{watchlistError}</p>}{watchlistMessage && <p className="watchlist-message" role="status">{watchlistMessage}</p>}{!watchlists.length && !watchlistError && <p className="watchlist-empty">Watchlisted companies are checked daily when the worker and provider budget are available.</p>}{watchlists.map((item) => <div className="watchlist-row" key={item.watchlist_id}><button className="text-button" onClick={() => void openCompany(item.company_id)}>{item.company_name}</button><small>{item.latest_status === "unavailable" ? `${watchlistUnavailableLabel(item.latest_error_code)}${item.latest_observed_at ? ` · ${dateLabel(item.latest_observed_at)}` : ""}` : item.latest_status === "empty" ? `Checked · no indexed results${item.latest_observed_at ? ` · ${dateLabel(item.latest_observed_at)}` : ""}` : item.latest_status === "available" ? `Checked · ${item.latest_results.length} results${item.latest_observed_at ? ` · ${dateLabel(item.latest_observed_at)}` : ""}` : "Queued for first refresh"}{item.next_refresh_at ? ` · Next ${dateLabel(item.next_refresh_at)}` : ""}</small>{item.latest_results?.length > 0 && <div className="watchlist-results">{item.latest_results.slice(0, 3).map((result) => safeHref(result.url) && <a className="watchlist-result" key={result.url} href={safeHref(result.url)!} target="_blank" rel="noreferrer">{result.title}<ArrowUpRightFromSquare size={11} /></a>)}</div>}{item.latest_status === "unavailable" && item.last_success_results.length > 0 && <div className="watchlist-prior-success"><strong>Last successful check · {item.last_success_observed_at ? dateLabel(item.last_success_observed_at) : "date unavailable"}</strong><div className="watchlist-results">{item.last_success_results.slice(0, 3).map((result) => safeHref(result.url) && <a className="watchlist-result" key={result.url} href={safeHref(result.url)!} target="_blank" rel="noreferrer">{result.title}<ArrowUpRightFromSquare size={11} /></a>)}</div></div>}<WatchlistChange change={item.latest_change} safeHref={safeHref} />{role !== "viewer" && <button className="icon-button" disabled={watchlistBusy} aria-label={`Remove ${item.company_name} from watchlist`} onClick={() => void removeFromWatchlist(item.watchlist_id)}><X size={14} strokeWidth={1.5} /></button>}</div>)}</section>
+          <section className="surface-card watchlist-panel"><header><div><h2>Watchlist <span>{watchlists.length}</span></h2><small>Checked against public sources once a day</small></div></header>{watchlistError && <p className="watchlist-error" role="alert">{watchlistError}</p>}{watchlistMessage && <p className="watchlist-message" role="status">{watchlistMessage}</p>}{!watchlists.length && !watchlistError && <p className="watchlist-empty">Open a company and choose Watch to follow its public news here. Checks need a search budget.</p>}{watchlists.map((item) => <div className="watchlist-row" key={item.watchlist_id}><button className="text-button" onClick={() => void openCompany(item.company_id)}>{item.company_name}</button><small>{item.latest_status === "unavailable" ? `${watchlistUnavailableLabel(item.latest_error_code)}${item.latest_observed_at ? `, ${dateLabel(item.latest_observed_at)}` : ""}` : item.latest_status === "empty" ? `Checked, no indexed results${item.latest_observed_at ? `, ${dateLabel(item.latest_observed_at)}` : ""}` : item.latest_status === "available" ? `Checked, ${item.latest_results.length} results${item.latest_observed_at ? `, ${dateLabel(item.latest_observed_at)}` : ""}` : "Queued for first refresh"}{item.next_refresh_at ? `, Next ${dateLabel(item.next_refresh_at)}` : ""}</small>{item.latest_results?.length > 0 && <div className="watchlist-results">{item.latest_results.slice(0, 3).map((result) => safeHref(result.url) && <a className="watchlist-result" key={result.url} href={safeHref(result.url)!} target="_blank" rel="noreferrer">{result.title}<ArrowUpRightFromSquare size={11} /></a>)}</div>}{item.latest_status === "unavailable" && item.last_success_results.length > 0 && <div className="watchlist-prior-success"><strong>Last successful check: {item.last_success_observed_at ? dateLabel(item.last_success_observed_at) : "date unavailable"}</strong><div className="watchlist-results">{item.last_success_results.slice(0, 3).map((result) => safeHref(result.url) && <a className="watchlist-result" key={result.url} href={safeHref(result.url)!} target="_blank" rel="noreferrer">{result.title}<ArrowUpRightFromSquare size={11} /></a>)}</div></div>}<WatchlistChange change={item.latest_change} safeHref={safeHref} />{role !== "viewer" && <button className="icon-button" disabled={watchlistBusy} aria-label={`Remove ${item.company_name} from watchlist`} onClick={() => void removeFromWatchlist(item.watchlist_id)}><X size={14} strokeWidth={1.5} /></button>}</div>)}</section>
+          </div>
         </section>
 
-        <aside className="product-dossier-panel" aria-label="Company dossier">
-          {loadingDossier && <div className="product-state-card compact dossier-loading" role="status"><LoaderCircle className="spin" size={16} strokeWidth={1.5} />Loading company dossier…</div>}
-          {!selectedCompany && !loadingDossier && <div className="dossier-placeholder"><span className="dossier-stamp"><FileSearch size={18} strokeWidth={1.5} /></span><h3>Select a company</h3><p>Open any row in the pipeline to inspect its stage, partner conviction, diligence tasks, memos, and source trail.</p></div>}
+        {recordOpen && <section className="product-dossier-panel" aria-label="Company dossier">
+          {!selectedCompany && <button type="button" className="back-link" onClick={closeCompany}><ArrowLeft size={16} strokeWidth={1.5} /> All companies</button>}
+          {loadingDossier && <div className="product-state-card dossier-loading" role="status"><LoaderCircle className="spin" size={16} strokeWidth={1.5} />Opening the company record…</div>}
+          {dossierError && <div className="workspace-state" role="alert">
+            <h2>{dossierError.missing ? `This company isn’t in ${organization.name}` : "This record didn’t load"}</h2>
+            <p>{dossierError.missing ? "The link may be old, or it may belong to another workspace. If you use more than one, switch workspace and open the link again." : "The rest of your workspace is still available, and nothing was changed."}</p>
+            <div className="status-actions">
+              {!dossierError.missing && <button type="button" className="primary-button" onClick={() => void openCompany(dossierError.companyId, "none")}>Try again</button>}
+              <button type="button" className={dossierError.missing ? "primary-button" : "secondary-button"} onClick={closeCompany}>Back to companies</button>
+            </div>
+            {!dossierError.missing && <p className="state-detail">{dossierError.message}</p>}
+          </div>}
           {selectedCompany && <div className="dossier-content">
             <div className="dossier-sticky-head">
               <div className="dossier-header">
-                <span className="section-kicker">Company dossier</span>
+                <button type="button" className="back-link" onClick={closeCompany}><ArrowLeft size={16} strokeWidth={1.5} /> All companies</button>
                 <div className="dossier-actions">
-                  {watchlists.some((item) => item.company_id === selectedCompany.company.company_id) ? <span className="watching-badge"><Check size={13} strokeWidth={1.75} /> Watching</span> : role !== "viewer" && <button className="secondary-button compact-btn" disabled={watchlistBusy} onClick={() => void addToWatchlist(selectedCompany.company.company_id)}><Plus size={13} /> Watch</button>}
-                  <button className="icon-button" aria-label="Close dossier" onClick={() => { dossierDismissedRef.current = true; const url = new URL(window.location.href); url.searchParams.delete("company"); window.history.replaceState(null, "", url); setSelectedCompany(null); }}><X size={16} strokeWidth={1.5} /></button>
+                  {watchlists.some((item) => item.company_id === selectedCompany.company.company_id) ? <span className="watching-badge"><Check size={13} strokeWidth={1.75} /> Watching</span> : role !== "viewer" && <button className="secondary-button" disabled={watchlistBusy} onClick={() => void addToWatchlist(selectedCompany.company.company_id)}><Plus size={13} /> Watch</button>}
                 </div>
               </div>
-              <h3>{selectedCompany.company.name}</h3>
+              <h2>{selectedCompany.company.name}</h2>
               <div className="dossier-meta-row">
                 {selectedCompany.company.sector && <span className="meta-pill">{selectedCompany.company.sector}</span>}
                 {selectedCompany.company.stage && <span className="meta-pill">{selectedCompany.company.stage}</span>}
@@ -1831,7 +1779,7 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
                   Overview
                 </button>
                 <button type="button" role="tab" aria-selected={dossierTab === "diligence"} className={dossierTab === "diligence" ? "active" : ""} onClick={() => setDossierTab("diligence")}>
-                  Notes &amp; IC <span className="tab-count">{diligenceItemsCount}</span>
+                  Notes and decisions <span className="tab-count">{diligenceItemsCount}</span>
                 </button>
                 <button type="button" role="tab" aria-selected={dossierTab === "evaluations"} className={dossierTab === "evaluations" ? "active" : ""} onClick={() => setDossierTab("evaluations")}>
                   Evaluations <span className="tab-count">{selectedCompany.evaluations.length}</span>
@@ -1846,46 +1794,46 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
                   <CompanyRatingPanel key={`rating:${organization.id}:${selectedCompany.company.company_id}`} isOrganizationActive={() => activeOrganizationId.current === organization.id} companyId={selectedCompany.company.company_id} organizationId={organization.id} currentUserEmail={currentUser.email} role={role} ratings={selectedCompany.ratings ?? []} onSaved={(rating) => { if (activeOrganizationId.current !== organization.id) return; setSelectedCompany((current) => current?.company.company_id === selectedCompany.company.company_id ? { ...current, ratings: [rating, ...current.ratings.filter((item) => item.rater_user_id !== rating.rater_user_id)] } : current); }} onAccessRevoked={() => { if (activeOrganizationId.current === organization.id) clearRevokedOrganization(); }} />
                   <TrackedMetrics key={`metrics:${organization.id}:${selectedCompany.company.company_id}`} companyId={selectedCompany.company.company_id} organizationId={organization.id} role={role} evidence={selectedCompany.evaluations.flatMap((evaluation) => evaluation.evidence)} isOrganizationActive={() => activeOrganizationId.current === organization.id} onAccessRevoked={() => { if (activeOrganizationId.current === organization.id) clearRevokedOrganization(); }} />
                   <InvestorChat key={`chat:${organization.id}:${selectedCompany.company.company_id}`} companyId={selectedCompany.company.company_id} companyName={selectedCompany.company.name} organizationId={organization.id} role={role} isOrganizationActive={() => activeOrganizationId.current === organization.id} onAccessRevoked={() => { if (activeOrganizationId.current === organization.id) clearRevokedOrganization(); }} />
-                  {role !== "viewer" && <SemanticIndexAction key={`${organization.id}:${selectedCompany.company.company_id}:company`} organizationId={organization.id} companyId={selectedCompany.company.company_id} entityType="company" label="Index company summary for semantic search" />}
+                  {role !== "viewer" && <SemanticIndexAction key={`${organization.id}:${selectedCompany.company.company_id}:company`} organizationId={organization.id} companyId={selectedCompany.company.company_id} entityType="company" label="Include this company in search by meaning" />}
                 </>
               )}
 
               {dossierTab === "diligence" && (
                 <>
-                  <section className="company-notes" aria-label="Shared company notes"><header><div><span className="section-kicker"><MessageSquareText size={13} /> Team context</span><h4>Shared notes <span>{selectedCompany.notes?.length ?? 0}</span></h4></div><small>Attributed to the signed-in teammate</small></header>{selectedCompany.notes?.map((note) => <article className="company-note" key={note.note_id}><p>{note.body}</p><small>{note.author_id.replace(/^user:/, "")} — {dateLabel(note.created_at)}</small></article>)}{!selectedCompany.notes?.length && <p className="company-notes-empty">No team notes yet. Add context that should travel with this company.</p>}{role !== "viewer" && <form className="company-note-form" onSubmit={(event) => void createCompanyNote(event)}><label className="sr-only" htmlFor="company-note-draft">Add a shared note</label><textarea id="company-note-draft" rows={3} maxLength={10000} value={noteDrafts[selectedCompany.company.company_id] || ""} onChange={(event) => setNoteDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: event.target.value }))} placeholder="Add a sourcing note, diligence question, or partner context" /><div><small>{(noteDrafts[selectedCompany.company.company_id] || "").length}/10,000</small><button className="secondary-button" disabled={noteBusyCompanyId === selectedCompany.company.company_id || !(noteDrafts[selectedCompany.company.company_id] || "").trim()}>{noteBusyCompanyId === selectedCompany.company.company_id ? "Saving…" : "Add note"}</button></div>{noteErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{noteErrors[selectedCompany.company.company_id]} Your draft is still here.</p>}{noteMessages[selectedCompany.company.company_id] && <p className="company-note-message" role="status">{noteMessages[selectedCompany.company.company_id]}</p>}</form>}</section>
-                  <section className="company-task-panel" aria-label="Diligence tasks"><header><div><span className="section-kicker">Shared diligence queue</span><h4>Tasks <span>{openTasksCount} open</span></h4></div><small>Assigned work stays with this company</small></header>{selectedCompany.tasks?.map((task) => <div className="company-task-item" key={task.task_id}><article className="company-task-row"><div className="company-task-copy"><strong>{task.title}</strong>{task.description && <p>{task.description}</p>}<small>{task.assignee_name ? `Assigned to ${task.assignee_name}` : "Unassigned"}{task.due_at ? `, due ${dateLabel(task.due_at)}` : ""} (v{task.version})</small></div><select aria-label={`Update ${task.title} status`} disabled={role === "viewer" || taskBusyCompanyId === selectedCompany.company.company_id} value={task.status} onChange={(event) => void updateCompanyTaskStatus(task, event.target.value as CompanyTask["status"])}><option value="open">Open</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select></article><CompanyTaskEditor key={`${organization.id}:${task.task_id}`} task={task} organizationId={organization.id} members={members} role={role} isOrganizationActive={() => activeOrganizationId.current === organization.id} onUpdated={(updated) => { if (activeOrganizationId.current !== organization.id) return; setSelectedCompany((current) => current?.company.company_id === selectedCompany.company.company_id ? { ...current, tasks: current.tasks.map((item) => item.task_id === updated.task_id ? updated : item) } : current); }} onAccessRevoked={() => { if (activeOrganizationId.current === organization.id) clearRevokedOrganization(); }} /></div>)}{!selectedCompany.tasks?.length && <p className="company-notes-empty">No diligence tasks yet. Turn a question into a clear next step and owner.</p>}{taskErrors[organization?.id || ""] && <p className="company-note-error" role="alert">{taskErrors[organization?.id || ""]}</p>}{taskErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{taskErrors[selectedCompany.company.company_id]} <button className="text-button" onClick={() => void openCompany(selectedCompany.company.company_id)}>Reload dossier</button></p>}{role !== "viewer" && <form className="company-task-form" onSubmit={(event) => void createCompanyTask(event)}><label>Task title<input required maxLength={200} value={taskDrafts[selectedCompany.company.company_id]?.title || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: event.target.value, description: current[selectedCompany.company.company_id]?.description || "", assigned_to: current[selectedCompany.company.company_id]?.assigned_to || "", due_at: current[selectedCompany.company.company_id]?.due_at || "" } }))} placeholder="Validate the three design partners" /></label><label>Owner (optional)<select value={taskDrafts[selectedCompany.company.company_id]?.assigned_to || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: current[selectedCompany.company.company_id]?.title || "", description: current[selectedCompany.company.company_id]?.description || "", assigned_to: event.target.value, due_at: current[selectedCompany.company.company_id]?.due_at || "" } }))}><option value="">Unassigned</option>{members.map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name} ({member.role})</option>)}</select></label><label>Due date<input type="datetime-local" value={taskDrafts[selectedCompany.company.company_id]?.due_at || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: current[selectedCompany.company.company_id]?.title || "", description: current[selectedCompany.company.company_id]?.description || "", assigned_to: current[selectedCompany.company.company_id]?.assigned_to || "", due_at: event.target.value } }))} /></label><label>Context<textarea rows={2} maxLength={4000} value={taskDrafts[selectedCompany.company.company_id]?.description || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: current[selectedCompany.company.company_id]?.title || "", description: event.target.value, assigned_to: current[selectedCompany.company.company_id]?.assigned_to || "", due_at: current[selectedCompany.company.company_id]?.due_at || "" } }))} placeholder="What evidence or answer will complete this?" /></label><button className="secondary-button" disabled={taskBusyCompanyId === selectedCompany.company.company_id || !(taskDrafts[selectedCompany.company.company_id]?.title || "").trim()}>{taskBusyCompanyId === selectedCompany.company.company_id ? "Saving task…" : "Add diligence task"}</button></form>}</section>
-                  <section className="ic-decision-panel" aria-label="Investment committee record"><header><div><span className="section-kicker">Partner room</span><h4>IC decisions <span>{selectedCompany.decisions?.length ?? 0}</span></h4></div><small>Append-only ({selectedCompany.evaluations.length ? "linked to latest evaluation" : "no evaluation linked yet"})</small></header>{selectedCompany.decisions?.map((decision) => <article className="ic-decision-card" key={decision.decision_id}><div><strong>{labelizeJob(decision.outcome)}</strong><small>{decision.decided_by.replace(/^user:/, "")} — {dateLabel(decision.decided_at)}</small></div><p>{decision.rationale}</p>{decision.evaluation_id && <small>Evaluation {decision.evaluation_id.slice(0, 8)}</small>}</article>)}{!selectedCompany.decisions?.length && <p className="ic-decision-empty">No partner decision recorded yet. Keep the decision separate from the model’s assessment.</p>}{role !== "viewer" && <form className="ic-decision-form" onSubmit={(event) => void createIcDecision(event)}><label>Decision<select value={decisionDrafts[selectedCompany.company.company_id]?.outcome || "continue_diligence"} onChange={(event) => setDecisionDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { outcome: event.target.value as "invest" | "pass" | "continue_diligence" | "defer", rationale: current[selectedCompany.company.company_id]?.rationale || "" } }))}><option value="continue_diligence">Continue diligence</option><option value="invest">Invest</option><option value="pass">Pass</option><option value="defer">Defer</option></select></label><label>Partner rationale<textarea required maxLength={10000} rows={3} value={decisionDrafts[selectedCompany.company.company_id]?.rationale || ""} onChange={(event) => setDecisionDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { outcome: current[selectedCompany.company.company_id]?.outcome || "continue_diligence", rationale: event.target.value } }))} placeholder="Record the human reasoning and any conditions" /></label><small className="ic-decision-immutability">This creates an attributed record. The AI assessment is not the partner decision.</small><button className="secondary-button" disabled={decisionBusyCompanyId === selectedCompany.company.company_id || !(decisionDrafts[selectedCompany.company.company_id]?.rationale || "").trim()}>{decisionBusyCompanyId === selectedCompany.company.company_id ? "Recording…" : "Record IC decision"}</button>{decisionErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{decisionErrors[selectedCompany.company.company_id]} Your draft is still here.</p>}</form>}</section>
+                  <section className="company-notes" aria-label="Shared company notes"><header><div><h3>Shared notes <span>{selectedCompany.notes?.length ?? 0}</span></h3></div></header>{selectedCompany.notes?.map((note) => <article className="company-note" key={note.note_id}><p>{note.body}</p><small>{note.author_id.replace(/^user:/, "")}, {dateLabel(note.created_at)}</small></article>)}{!selectedCompany.notes?.length && <p className="company-notes-empty">No team notes yet. Add context that should travel with this company.</p>}{role !== "viewer" && <form className="company-note-form" onSubmit={(event) => void createCompanyNote(event)}><label className="sr-only" htmlFor="company-note-draft">Add a shared note</label><textarea id="company-note-draft" rows={3} maxLength={10000} value={noteDrafts[selectedCompany.company.company_id] || ""} onChange={(event) => setNoteDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: event.target.value }))} placeholder="Add a sourcing note, diligence question, or partner context" /><div><small>{(noteDrafts[selectedCompany.company.company_id] || "").length}/10,000</small><button className="secondary-button" disabled={noteBusyCompanyId === selectedCompany.company.company_id || !(noteDrafts[selectedCompany.company.company_id] || "").trim()}>{noteBusyCompanyId === selectedCompany.company.company_id ? "Saving…" : "Add note"}</button></div>{noteErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{noteErrors[selectedCompany.company.company_id]} Your draft is still here.</p>}{noteMessages[selectedCompany.company.company_id] && <p className="company-note-message" role="status">{noteMessages[selectedCompany.company.company_id]}</p>}</form>}</section>
+                  <section className="company-task-panel" aria-label="Diligence tasks"><header><div><h3>Tasks <span>{openTasksCount} open</span></h3></div></header>{selectedCompany.tasks?.map((task) => <div className="company-task-item" key={task.task_id}><article className="company-task-row"><div className="company-task-copy"><strong>{task.title}</strong>{task.description && <p>{task.description}</p>}<small>{task.assignee_name ? `Assigned to ${task.assignee_name}` : "Unassigned"}{task.due_at ? `, due ${dateLabel(task.due_at)}` : ""} (v{task.version})</small></div><select aria-label={`Update ${task.title} status`} disabled={role === "viewer" || taskBusyCompanyId === selectedCompany.company.company_id} value={task.status} onChange={(event) => void updateCompanyTaskStatus(task, event.target.value as CompanyTask["status"])}><option value="open">Open</option><option value="in_progress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select></article><CompanyTaskEditor key={`${organization.id}:${task.task_id}`} task={task} organizationId={organization.id} members={members} role={role} isOrganizationActive={() => activeOrganizationId.current === organization.id} onUpdated={(updated) => { if (activeOrganizationId.current !== organization.id) return; setSelectedCompany((current) => current?.company.company_id === selectedCompany.company.company_id ? { ...current, tasks: current.tasks.map((item) => item.task_id === updated.task_id ? updated : item) } : current); }} onAccessRevoked={() => { if (activeOrganizationId.current === organization.id) clearRevokedOrganization(); }} /></div>)}{!selectedCompany.tasks?.length && <p className="company-notes-empty">No diligence tasks yet. Turn a question into a clear next step and owner.</p>}{taskErrors[organization?.id || ""] && <p className="company-note-error" role="alert">{taskErrors[organization?.id || ""]}</p>}{taskErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{taskErrors[selectedCompany.company.company_id]} <button className="text-button" onClick={() => void openCompany(selectedCompany.company.company_id)}>Reload dossier</button></p>}{role !== "viewer" && <form className="company-task-form" onSubmit={(event) => void createCompanyTask(event)}><label>Task title<input required maxLength={200} value={taskDrafts[selectedCompany.company.company_id]?.title || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: event.target.value, description: current[selectedCompany.company.company_id]?.description || "", assigned_to: current[selectedCompany.company.company_id]?.assigned_to || "", due_at: current[selectedCompany.company.company_id]?.due_at || "" } }))} placeholder="Validate the three design partners" /></label><label>Owner (optional)<select value={taskDrafts[selectedCompany.company.company_id]?.assigned_to || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: current[selectedCompany.company.company_id]?.title || "", description: current[selectedCompany.company.company_id]?.description || "", assigned_to: event.target.value, due_at: current[selectedCompany.company.company_id]?.due_at || "" } }))}><option value="">Unassigned</option>{members.map((member) => <option key={member.user_id} value={member.user_id}>{member.display_name} ({member.role})</option>)}</select></label><label>Due date<input type="datetime-local" value={taskDrafts[selectedCompany.company.company_id]?.due_at || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: current[selectedCompany.company.company_id]?.title || "", description: current[selectedCompany.company.company_id]?.description || "", assigned_to: current[selectedCompany.company.company_id]?.assigned_to || "", due_at: event.target.value } }))} /></label><label>Context<textarea rows={2} maxLength={4000} value={taskDrafts[selectedCompany.company.company_id]?.description || ""} onChange={(event) => setTaskDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { title: current[selectedCompany.company.company_id]?.title || "", description: event.target.value, assigned_to: current[selectedCompany.company.company_id]?.assigned_to || "", due_at: current[selectedCompany.company.company_id]?.due_at || "" } }))} placeholder="What evidence or answer will complete this?" /></label><button className="secondary-button" disabled={taskBusyCompanyId === selectedCompany.company.company_id || !(taskDrafts[selectedCompany.company.company_id]?.title || "").trim()}>{taskBusyCompanyId === selectedCompany.company.company_id ? "Saving task…" : "Add diligence task"}</button></form>}</section>
+                  <section className="ic-decision-panel" aria-label="Investment committee record"><header><div><h3>IC decisions <span>{selectedCompany.decisions?.length ?? 0}</span></h3></div><small>Entries can’t be edited later</small></header>{selectedCompany.decisions?.map((decision) => <article className="ic-decision-card" key={decision.decision_id}><div><strong>{labelizeJob(decision.outcome)}</strong><small>{decision.decided_by.replace(/^user:/, "")}, {dateLabel(decision.decided_at)}</small></div><p>{decision.rationale}</p>{decision.evaluation_id && <small>Evaluation {decision.evaluation_id.slice(0, 8)}</small>}</article>)}{!selectedCompany.decisions?.length && <p className="ic-decision-empty">No partner decision recorded yet. Keep the decision separate from the model’s assessment.</p>}{role !== "viewer" && <form className="ic-decision-form" onSubmit={(event) => void createIcDecision(event)}><label>Decision<select value={decisionDrafts[selectedCompany.company.company_id]?.outcome || "continue_diligence"} onChange={(event) => setDecisionDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { outcome: event.target.value as "invest" | "pass" | "continue_diligence" | "defer", rationale: current[selectedCompany.company.company_id]?.rationale || "" } }))}><option value="continue_diligence">Continue diligence</option><option value="invest">Invest</option><option value="pass">Pass</option><option value="defer">Defer</option></select></label><label>Partner rationale<textarea required maxLength={10000} rows={3} value={decisionDrafts[selectedCompany.company.company_id]?.rationale || ""} onChange={(event) => setDecisionDrafts((current) => ({ ...current, [selectedCompany.company.company_id]: { outcome: current[selectedCompany.company.company_id]?.outcome || "continue_diligence", rationale: event.target.value } }))} placeholder="Record the human reasoning and any conditions" /></label><small className="ic-decision-immutability">This creates an attributed record. The AI assessment is not the partner decision.</small><button className="secondary-button" disabled={decisionBusyCompanyId === selectedCompany.company.company_id || !(decisionDrafts[selectedCompany.company.company_id]?.rationale || "").trim()}>{decisionBusyCompanyId === selectedCompany.company.company_id ? "Recording…" : "Record IC decision"}</button>{decisionErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{decisionErrors[selectedCompany.company.company_id]} Your draft is still here.</p>}</form>}</section>
                 </>
               )}
 
               {dossierTab === "evaluations" && (
                 <>
-                  {!selectedCompany.evaluations.length && <div className="dossier-empty"><p>No evaluation runs yet</p><small>Upload a pitch deck via Add company to run claim verification and generate an investment memo.</small></div>}
-                  {selectedCompany.evaluations.map((evaluation) => <article className="evaluation-card" key={`${evaluation.evaluation_id}:${evaluation.run_number}`}><div className="evaluation-heading"><span>Run {evaluation.run_number}</span><strong>{labelizeJob(evaluation.status)}</strong></div><small>{dateLabel(evaluation.created_at)}</small>{role !== "viewer" && ["succeeded", "partial"].includes(evaluation.status) && <SemanticIndexAction key={`${organization.id}:${evaluation.evaluation_id}:evaluation`} organizationId={organization.id} companyId={selectedCompany.company.company_id} entityType="evaluation" evaluationId={evaluation.evaluation_id} label="Index evaluation summary for semantic search" />}<div className="ic-package-actions"><button className="secondary-button" disabled={exportingKey === `${evaluation.evaluation_id}:markdown`} onClick={() => void downloadIcPackage(evaluation.evaluation_id, evaluation.run_number, "markdown")}><Download size={13} /> {exportingKey === `${evaluation.evaluation_id}:markdown` ? "Building…" : "Markdown"}</button><button className="secondary-button" disabled={exportingKey === `${evaluation.evaluation_id}:pdf`} onClick={() => void downloadIcPackage(evaluation.evaluation_id, evaluation.run_number, "pdf")}><Download size={13} /> {exportingKey === `${evaluation.evaluation_id}:pdf` ? "Building…" : "PDF"}</button></div>{exportError && failedExport?.evaluationId === evaluation.evaluation_id && <p className="company-note-error" role="alert">{exportError} <button type="button" className="text-button" onClick={() => void downloadIcPackage(failedExport.evaluationId, failedExport.runNumber, failedExport.format)}>Try {failedExport.format === "markdown" ? "Markdown" : "PDF"} again</button></p>}{exportMessage && <p className="company-note-message" role="status">{exportMessage}</p>}
+                  {!selectedCompany.evaluations.length && <div className="dossier-empty"><p>No evaluation yet</p><small>Add this company again with its pitch deck. The deck is attached to this record and its claims are checked against sources.</small>{role !== "viewer" && <button type="button" className="secondary-button" onClick={() => { openIntake(); setIntakeError(""); setIntakeValues((current) => ({ ...current, company_name: selectedCompany.company.name })); }}>Add a deck</button>}</div>}
+                  {selectedCompany.evaluations.map((evaluation) => <article className="evaluation-card" key={`${evaluation.evaluation_id}:${evaluation.run_number}`}><div className="evaluation-heading"><h3>Run {evaluation.run_number}</h3><span className={`status-tag ${evaluation.status === "succeeded" ? "good" : evaluation.status === "failed" ? "bad" : "caution"}`}>{labelizeJob(evaluation.status)}</span></div><small>{dateLabel(evaluation.created_at)}</small>{role !== "viewer" && ["succeeded", "partial"].includes(evaluation.status) && <SemanticIndexAction key={`${organization.id}:${evaluation.evaluation_id}:evaluation`} organizationId={organization.id} companyId={selectedCompany.company.company_id} entityType="evaluation" evaluationId={evaluation.evaluation_id} label="Include this evaluation in search by meaning" />}<div className="ic-package-actions"><button className="secondary-button" disabled={exportingKey === `${evaluation.evaluation_id}:markdown`} onClick={() => void downloadIcPackage(evaluation.evaluation_id, evaluation.run_number, "markdown")}><Download size={13} /> {exportingKey === `${evaluation.evaluation_id}:markdown` ? "Building…" : "Markdown"}</button><button className="secondary-button" disabled={exportingKey === `${evaluation.evaluation_id}:pdf`} onClick={() => void downloadIcPackage(evaluation.evaluation_id, evaluation.run_number, "pdf")}><Download size={13} /> {exportingKey === `${evaluation.evaluation_id}:pdf` ? "Building…" : "PDF"}</button></div>{exportError && failedExport?.evaluationId === evaluation.evaluation_id && <p className="company-note-error" role="alert">{exportError} <button type="button" className="text-button" onClick={() => void downloadIcPackage(failedExport.evaluationId, failedExport.runNumber, failedExport.format)}>Try {failedExport.format === "markdown" ? "Markdown" : "PDF"} again</button></p>}{exportMessage && <p className="company-note-message" role="status">{exportMessage}</p>}
                     {evaluation.result && typeof evaluation.result === "object" && <p className="evaluation-summary">{String((evaluation.result as Record<string, unknown>).assessment_status || "Evaluation result")}</p>}
-                    {(() => { const visual = visualAnalysisFor(evaluation.result); const visualArtifact = evaluation.artifacts.find((item) => item.artifact_id === visual?.artifact_id); return visual && <div className="evidence-section visual-observations"><h4>Deck visuals <span>{visual.observations.length} observations</span></h4><p className="visual-analysis-notice">{visual.notice || "Visual interpretation is model-assisted and unverified; it is not independent evidence."}</p>{visual.status !== "succeeded" && <p className="saved-search-empty">Visual review {labelizeJob(visual.status)}. Text and other evidence remain available.</p>}{visual.observations.map((item, index) => { const artifact = evaluation.artifacts.find((candidate) => candidate.artifact_id === item.artifact_id) || visualArtifact; return <article className="source-card" key={`${item.page_number}:${index}`}><span>Unverified visual observation, page {item.page_number}</span><p>{item.observation}</p>{artifact && <button type="button" className="text-button" onClick={() => setArtifactFocus({ artifactId: artifact.artifact_id, page: item.page_number, nonce: Date.now() })}>Open deck page {item.page_number}</button>}</article>; })}</div>; })()}
+                    {(() => { const visual = visualAnalysisFor(evaluation.result); const visualArtifact = evaluation.artifacts.find((item) => item.artifact_id === visual?.artifact_id); return visual && <div className="evidence-section visual-observations"><h3>Deck visuals <span>{visual.observations.length} observations</span></h3><p className="visual-analysis-notice">{visual.notice || "Visual interpretation is model-assisted and unverified; it is not independent evidence."}</p>{visual.status !== "succeeded" && <p className="saved-search-empty">Visual review {labelizeJob(visual.status)}. Text and other evidence remain available.</p>}{visual.observations.map((item, index) => { const artifact = evaluation.artifacts.find((candidate) => candidate.artifact_id === item.artifact_id) || visualArtifact; return <article className="source-card" key={`${item.page_number}:${index}`}><span>Unverified visual observation, page {item.page_number}</span><p>{item.observation}</p>{artifact && <button type="button" className="text-button" onClick={() => setArtifactFocus({ artifactId: artifact.artifact_id, page: item.page_number, nonce: Date.now() })}>Open deck page {item.page_number}</button>}</article>; })}</div>; })()}
                     <MemoRevisionPanel key={`${organization!.id}:${evaluation.evaluation_id}:${evaluation.run_number}`} evaluation={evaluation} organizationId={organization!.id} role={role} onAccessRevoked={() => { if (activeOrganizationId.current === organization!.id) clearRevokedOrganization(); }} />
                     {evaluation.artifacts.map((artifact) => { const focusRequest = artifactFocus?.artifactId === artifact.artifact_id ? artifactFocus : undefined; return <ArtifactReview key={`${artifact.artifact_id}:${focusRequest?.nonce ?? "base"}`} artifact={artifact} organizationId={organization!.id} focusRequest={focusRequest} />; })}
-                    {evaluation.claims.length > 0 && <div className="evidence-section"><h4>Claim ledger <span>{evaluation.claims.length}</span></h4>{evaluation.claims.map((claim) => <div className="claim-card" key={claim.claim_id}><span className={`claim-status ${claim.status}`}>{labelizeJob(claim.status)}</span><p>{claim.claim_text}</p><small>Model view: {claim.model_confidence == null ? "Unavailable" : `${Math.round(claim.model_confidence * 100)}%`}</small>{claim.source_artifact_id && claim.source_page_number && <button type="button" className="text-button" onClick={() => setArtifactFocus({ artifactId: claim.source_artifact_id!, page: claim.source_page_number!, nonce: Date.now() })}>Open deck page {claim.source_page_number}</button>}{claim.evidence_references.map((reference) => <blockquote key={reference.evidence_id}>{reference.supporting_excerpt}</blockquote>)}{role !== "viewer" && ["contradicted", "unverifiable", "unverified"].includes(claim.status) && <button type="button" className="secondary-button" disabled={taskBusyCompanyId === selectedCompany.company.company_id} onClick={() => void createClaimReviewTask(claim, evaluation)}>{taskBusyCompanyId === selectedCompany.company.company_id ? "Creating follow-up…" : "Create diligence follow-up"}</button>}{taskErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{taskErrors[selectedCompany.company.company_id]} The task draft is retained below for retry.</p>}</div>)}</div>}
-                    {evaluation.evidence.length > 0 && <div className="evidence-section"><h4>Source trail <span>{evaluation.evidence.length}</span></h4>{evaluation.evidence.map((evidence) => <article className="source-card" key={evidence.evidence_id}><span>{labelizeJob(evidence.provenance)} — {dateLabel(evidence.observed_at)}</span><p>{evidence.excerpt}</p>{safeHref(evidence.source_url) && <a href={safeHref(evidence.source_url)!} target="_blank" rel="noreferrer">{evidence.source_name || evidence.source_url}<ArrowUpRightFromSquare size={12} /></a>}</article>)}</div>}
+                    {evaluation.claims.length > 0 && <div className="evidence-section"><h3>Claim ledger <span>{evaluation.claims.length}</span></h3>{evaluation.claims.map((claim) => <div className="claim-card" key={claim.claim_id}><span className={`claim-status ${claim.status}`}>{labelizeJob(claim.status)}</span><p>{claim.claim_text}</p><small>Model confidence: {claim.model_confidence == null ? "not given" : `${Math.round(claim.model_confidence * 100)}%`}</small>{claim.source_artifact_id && claim.source_page_number && <button type="button" className="text-button" onClick={() => setArtifactFocus({ artifactId: claim.source_artifact_id!, page: claim.source_page_number!, nonce: Date.now() })}>Open deck page {claim.source_page_number}</button>}{claim.evidence_references.map((reference) => <blockquote key={reference.evidence_id}><span>{reference.supporting_excerpt}</span></blockquote>)}{role !== "viewer" && ["contradicted", "unverifiable", "unverified"].includes(claim.status) && <button type="button" className="secondary-button" disabled={taskBusyCompanyId === selectedCompany.company.company_id} onClick={() => void createClaimReviewTask(claim, evaluation)}>{taskBusyCompanyId === selectedCompany.company.company_id ? "Creating follow-up…" : "Create diligence follow-up"}</button>}{taskErrors[selectedCompany.company.company_id] && <p className="company-note-error" role="alert">{taskErrors[selectedCompany.company.company_id]} The task draft is retained below for retry.</p>}</div>)}</div>}
+                    {evaluation.evidence.length > 0 && <div className="evidence-section"><h3>Source trail <span>{evaluation.evidence.length}</span></h3>{evaluation.evidence.map((evidence) => <article className="source-card" key={evidence.evidence_id}><span>{labelizeJob(evidence.provenance)}, {dateLabel(evidence.observed_at)}</span><p>{evidence.excerpt}</p>{safeHref(evidence.source_url) && <a href={safeHref(evidence.source_url)!} target="_blank" rel="noreferrer">{evidence.source_name || evidence.source_url}<ArrowUpRightFromSquare size={12} /></a>}</article>)}</div>}
                   </article>)}
                 </>
               )}
             </div>
           </div>}
-        </aside>
-      </div>
-      <footer className="product-footer"><span><ShieldCheck size={16} strokeWidth={1.5} /> Evidence can be incomplete, stale, or contradictory</span><span>Research support, partner decisions stay human</span></footer>
+        </section>}
+      </div>}
+      <footer className="product-footer"><span>Evidence can be incomplete, out of date or contradictory. Decisions stay with your partners.</span></footer>
       </>
       )}
     </section>}
       </div>
-    </div>
+    </main>
 
-    {promotionOpen && promotionSignal && <div className="intake-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSignalPromotion(); }}><section ref={promotionDialogRef} className="intake-sheet" role="dialog" aria-modal="true" aria-labelledby="promotion-title" tabIndex={-1}><header><div><span className="section-kicker">Human-confirmed handoff</span><h2 id="promotion-title">Promote signal to diligence</h2><p>Confirm the company’s identity before creating a shared diligence record.</p></div><button className="icon-button" type="button" onClick={closeSignalPromotion} aria-label="Close promotion"><X size={17} /></button></header><div className="source-card promotion-source-card"><span>Source evidence: {labelizeJob(promotionSignal.source)}, {dateLabel(promotionSignal.observed_at)}</span><strong>{promotionSignal.title}</strong><p>{promotionSignal.summary || "No summary supplied."}</p>{safeHref(promotionSignal.source_url) && <a href={safeHref(promotionSignal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={12} /></a>}<small>This result is evidence to review; its title is not used as the company name.</small></div><form onSubmit={(event) => void promoteSignalToDiligence(event)}><div className="intake-grid"><label className="intake-wide">Canonical company name<input autoFocus required maxLength={200} value={promotionValues.company_name} onChange={(event) => setPromotionValues((current) => ({ ...current, company_name: event.target.value }))} placeholder="Enter the verified or best-known company name" /></label><label className="intake-wide">Founder name (optional)<input maxLength={160} value={promotionValues.founder_name} onChange={(event) => setPromotionValues((current) => ({ ...current, founder_name: event.target.value }))} placeholder="Add a founder only when you can identify them" /></label><label className="intake-wide">Research context (optional)<textarea rows={4} maxLength={4000} value={promotionValues.context} onChange={(event) => setPromotionValues((current) => ({ ...current, context: event.target.value }))} placeholder="What should the diligence team verify?" /></label></div><aside className="provider-disclosure"><ShieldCheck size={16} /><div><strong>External provider processing</strong><p>The company details and source evidence may be sent to configured AI and search providers for evaluation. Processing may happen outside this workspace’s storage region.</p><label><input type="checkbox" required checked={promotionValues.external_processing_acknowledged} onChange={(event) => setPromotionValues((current) => ({ ...current, external_processing_acknowledged: event.target.checked }))} /> I understand these details may be sent to those providers for diligence.</label></div></aside>{promotionError && <p className="intake-error" role="alert">{promotionError} Your entries are still here.</p>}{promotionDuplicateCandidates && promotionDuplicateCandidates.length > 0 && <div className="duplicate-options" role="group" aria-label="Possible matching companies"><strong>{promotionMatchCode === "possible_company_matches" ? "Possible matches from this name" : "This company already has a record"}</strong><p>{promotionMatchCode === "possible_company_matches" ? "Similarity is a clue, not a decision. Choose a company to attach this signal, create a separate record, or keep editing." : "Choose a record to attach this source and create a new diligence run. The selected name will be used, and company histories stay separate."}</p>{promotionDuplicateCandidates.map((candidate) => <div className="duplicate-row" key={candidate.company_id}><span><strong>{candidate.name}</strong><small>{candidate.match_type === "similar_name" && candidate.similarity != null ? `${Math.round(candidate.similarity * 100)}% name similarity (suggestion only)` : "Existing company record"}</small></span><button type="button" className="text-button" disabled={promotionBusy} onClick={() => { closeSignalPromotion(); void openCompany(candidate.company_id); }}>Open {candidate.name}</button><button type="button" className="secondary-button" disabled={promotionBusy} onClick={() => void promoteSignalToDiligence(undefined, candidate)}>Attach to {candidate.name}</button></div>)}{promotionMatchCode === "possible_company_matches" && <button type="button" className="primary-button" disabled={promotionBusy} onClick={() => void promoteSignalToDiligence(undefined, undefined, true)}>{promotionBusy ? "Saving…" : "Create as a separate company"}</button>}<button type="button" className="text-button" disabled={promotionBusy} onClick={() => { setPromotionDuplicateCandidates(null); setPromotionMatchCode(null); setPromotionError(""); }}>Keep editing</button></div>}<div className="intake-actions"><span>The source result remains attached as evidence</span><button className="primary-button" type="submit" disabled={promotionBusy}>{promotionBusy ? <><LoaderCircle className="spin" size={15} /> Creating…</> : "Create diligence record"}</button></div></form></section></div>}
+    {promotionOpen && promotionSignal && <div className="intake-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeSignalPromotion(); }}><section ref={promotionDialogRef} className="intake-sheet" role="dialog" aria-modal="true" aria-labelledby="promotion-title" tabIndex={-1}><header><div><h2 id="promotion-title">Promote signal to diligence</h2><p>Confirm the company’s identity before creating a shared diligence record.</p></div><button className="icon-button" type="button" onClick={closeSignalPromotion} aria-label="Close promotion"><X size={17} /></button></header><div className="source-card promotion-source-card"><span>Source evidence: {labelizeJob(promotionSignal.source)}, {dateLabel(promotionSignal.observed_at)}</span><strong>{promotionSignal.title}</strong><p>{promotionSignal.summary || "No summary supplied."}</p>{safeHref(promotionSignal.source_url) && <a href={safeHref(promotionSignal.source_url)!} target="_blank" rel="noreferrer">Inspect source <ArrowUpRightFromSquare size={12} /></a>}<small>This result is evidence to review; its title is not used as the company name.</small></div><form onSubmit={(event) => void promoteSignalToDiligence(event)}><div className="intake-grid"><label className="intake-wide">Canonical company name<input autoFocus required maxLength={200} value={promotionValues.company_name} onChange={(event) => setPromotionValues((current) => ({ ...current, company_name: event.target.value }))} placeholder="Enter the verified or best-known company name" /></label><label className="intake-wide">Founder name (optional)<input maxLength={160} value={promotionValues.founder_name} onChange={(event) => setPromotionValues((current) => ({ ...current, founder_name: event.target.value }))} placeholder="Add a founder only when you can identify them" /></label><label className="intake-wide">Research context (optional)<textarea rows={4} maxLength={4000} value={promotionValues.context} onChange={(event) => setPromotionValues((current) => ({ ...current, context: event.target.value }))} placeholder="What should the diligence team verify?" /></label></div><aside className="provider-disclosure"><ShieldCheck size={16} /><div><strong>External provider processing</strong><p>The company details and source evidence may be sent to configured AI and search providers for evaluation. Processing may happen outside this workspace’s storage region.</p><label><input type="checkbox" required checked={promotionValues.external_processing_acknowledged} onChange={(event) => setPromotionValues((current) => ({ ...current, external_processing_acknowledged: event.target.checked }))} /> I understand these details may be sent to those providers for diligence.</label></div></aside>{promotionError && <p className="intake-error" role="alert">{promotionError} Your entries are still here.</p>}{promotionDuplicateCandidates && promotionDuplicateCandidates.length > 0 && <div className="duplicate-options" role="group" aria-label="Possible matching companies"><strong>{promotionMatchCode === "possible_company_matches" ? "Possible matches from this name" : "This company already has a record"}</strong><p>{promotionMatchCode === "possible_company_matches" ? "Similarity is a clue, not a decision. Choose a company to attach this signal, create a separate record, or keep editing." : "Choose a record to attach this source and create a new diligence run. The selected name will be used, and company histories stay separate."}</p>{promotionDuplicateCandidates.map((candidate) => <div className="duplicate-row" key={candidate.company_id}><span><strong>{candidate.name}</strong><small>{candidate.match_type === "similar_name" && candidate.similarity != null ? `${Math.round(candidate.similarity * 100)}% name similarity (suggestion only)` : "Existing company record"}</small></span><button type="button" className="text-button" disabled={promotionBusy} onClick={() => { closeSignalPromotion(); void openCompany(candidate.company_id); }}>Open {candidate.name}</button><button type="button" className="secondary-button" disabled={promotionBusy} onClick={() => void promoteSignalToDiligence(undefined, candidate)}>Attach to {candidate.name}</button></div>)}{promotionMatchCode === "possible_company_matches" && <button type="button" className="primary-button" disabled={promotionBusy} onClick={() => void promoteSignalToDiligence(undefined, undefined, true)}>{promotionBusy ? "Saving…" : "Create as a separate company"}</button>}<button type="button" className="text-button" disabled={promotionBusy} onClick={() => { setPromotionDuplicateCandidates(null); setPromotionMatchCode(null); setPromotionError(""); }}>Keep editing</button></div>}<div className="intake-actions"><span>The source result remains attached as evidence</span><button className="primary-button" type="submit" disabled={promotionBusy}>{promotionBusy ? <><LoaderCircle className="spin" size={15} /> Creating…</> : "Create diligence record"}</button></div></form></section></div>}
 
-    {intakeOpen && <div className="intake-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIntakeOpen(false); }}><section ref={intakeDialogRef} className="intake-sheet" role="dialog" aria-modal="true" aria-labelledby="intake-title" tabIndex={-1}><header><div><span className="section-kicker">New diligence record</span><h2 id="intake-title">Add a company</h2><p>Upload a pitch deck or paste notes to start a private diligence dossier.</p></div><button className="icon-button" type="button" onClick={() => setIntakeOpen(false)} aria-label="Close intake"><X size={17} /></button></header><form onSubmit={(event) => void submitIntake(event)}>
-      <div className="intake-grid"><label>Founder name<input autoFocus required maxLength={160} value={intakeValues.founder_name} onChange={(event) => setIntakeValues({ ...intakeValues, founder_name: event.target.value })} placeholder="Full name" /></label><label>Company name<input required maxLength={200} value={intakeValues.company_name} onChange={(event) => setIntakeValues({ ...intakeValues, company_name: event.target.value })} placeholder="Company name" /></label><label>Sector<input maxLength={120} value={intakeValues.sector} onChange={(event) => setIntakeValues({ ...intakeValues, sector: event.target.value })} placeholder="Climate, fintech, dev tools" /></label><label>Stage<input maxLength={80} value={intakeValues.stage} onChange={(event) => setIntakeValues({ ...intakeValues, stage: event.target.value })} placeholder="Pre-seed, Seed, Series A" /></label><label className="intake-wide">Geography<input maxLength={120} value={intakeValues.geography} onChange={(event) => setIntakeValues({ ...intakeValues, geography: event.target.value })} placeholder="City or region" /></label><label className="intake-wide file-field">Upload pitch deck<input ref={deckFileInput} type="file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" onChange={(event) => setDeckFile(event.target.files?.[0] ?? null)} /><small>{deckFile ? `${deckFile.name} (${(deckFile.size / (1024 * 1024)).toFixed(1)} MB)` : "PDF, TXT, or Markdown — up to 10 MB and 50 PDF pages"}</small>{deckFile && <button type="button" className="text-button" onClick={() => { setDeckFile(null); if (deckFileInput.current) deckFileInput.current.value = ""; }}>Remove selected file</button>}</label><label className="intake-wide">Or paste deck text<textarea maxLength={1_000_000} rows={6} disabled={Boolean(deckFile)} value={intakeValues.deck_text} onChange={(event) => setIntakeValues({ ...intakeValues, deck_text: event.target.value })} placeholder="Paste accessible deck text or partner notes. PDF page text is indexed by page." /></label></div>
+    {intakeOpen && <div className="intake-scrim" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setIntakeOpen(false); }}><section ref={intakeDialogRef} className="intake-sheet" role="dialog" aria-modal="true" aria-labelledby="intake-title" tabIndex={-1}><header><div><h2 id="intake-title">Add a company</h2><p>Upload a pitch deck or paste notes to start its private record.</p></div><button className="icon-button" type="button" onClick={() => setIntakeOpen(false)} aria-label="Close intake"><X size={17} /></button></header><form onSubmit={(event) => void submitIntake(event)}>
+      <div className="intake-grid"><label>Founder name<input autoFocus required maxLength={160} value={intakeValues.founder_name} onChange={(event) => setIntakeValues({ ...intakeValues, founder_name: event.target.value })} placeholder="Full name" /></label><label>Company name<input required maxLength={200} value={intakeValues.company_name} onChange={(event) => setIntakeValues({ ...intakeValues, company_name: event.target.value })} placeholder="Company name" /></label><label>Sector<input maxLength={120} value={intakeValues.sector} onChange={(event) => setIntakeValues({ ...intakeValues, sector: event.target.value })} placeholder="Climate, fintech, dev tools" /></label><label>Stage<input maxLength={80} value={intakeValues.stage} onChange={(event) => setIntakeValues({ ...intakeValues, stage: event.target.value })} placeholder="Pre-seed, Seed, Series A" /></label><label className="intake-wide">Geography<input maxLength={120} value={intakeValues.geography} onChange={(event) => setIntakeValues({ ...intakeValues, geography: event.target.value })} placeholder="City or region" /></label><label className="intake-wide file-field">Upload pitch deck<input ref={deckFileInput} type="file" accept=".pdf,.txt,.md,.markdown,application/pdf,text/plain,text/markdown" onChange={(event) => setDeckFile(event.target.files?.[0] ?? null)} /><small>{deckFile ? `${deckFile.name} (${(deckFile.size / (1024 * 1024)).toFixed(1)} MB)` : "PDF, TXT or Markdown, up to 10 MB and 50 PDF pages"}</small>{deckFile && <button type="button" className="text-button" onClick={() => { setDeckFile(null); if (deckFileInput.current) deckFileInput.current.value = ""; }}>Remove selected file</button>}</label><label className="intake-wide">Or paste deck text<textarea maxLength={1_000_000} rows={6} disabled={Boolean(deckFile)} value={intakeValues.deck_text} onChange={(event) => setIntakeValues({ ...intakeValues, deck_text: event.target.value })} placeholder="Paste accessible deck text or partner notes. PDF page text is indexed by page." /></label></div>
       <aside className="provider-disclosure"><ShieldCheck size={16} /><div><strong>External provider processing</strong><p>If workspace and platform budgets are enabled, thesis-passing evaluations may send founder details, deck text, and up to five rendered PDF pages to configured AI and search providers. With spending disabled, the record stays saved and waits for review.</p><label><input type="checkbox" required checked={intakeValues.external_processing_acknowledged} onChange={(event) => setIntakeValues({ ...intakeValues, external_processing_acknowledged: event.target.checked })} /> I understand this data may be sent to those providers for evaluation.</label></div></aside>
       {intakeError && <p className="intake-error" role="alert">{intakeError}</p>}
       {duplicateCandidates && duplicateCandidates.length > 0 && <section className="duplicate-options" role="group" aria-label="Possible matching companies">
@@ -1917,6 +1865,6 @@ export default function ProductWorkspace({ currentUser }: { currentUser: { displ
       </section>}
       <div className="intake-actions"><span>{deckFile ? "Private upload, indexed per page" : "Private to your workspace, up to 1 MB pasted text"}</span><button className="primary-button" type="submit" disabled={intakeBusy}>{intakeBusy ? <><LoaderCircle className="spin" size={15} /> Saving…</> : <><Plus size={15} /> Save and queue</>}</button></div>
     </form></section></div>}
-  </main>;
+  </div>;
 }
 

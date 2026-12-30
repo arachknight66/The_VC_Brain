@@ -1,45 +1,40 @@
 import Link from "next/link";
+import { SiteFooter, SiteHeader } from "../../../features/system/site-chrome";
 
-export const metadata = {
-  title: "AI & Infrastructure Subprocessors — The VC Brain",
-};
+export const metadata = { title: "Subprocessors" };
 
 const SUBPROCESSORS = [
-  ["Vercel", "Web application hosting & authenticated BFF proxy", "Global Edge / US-EU"],
-  ["Render", "FastAPI application runtime, bounded workers, isolated PDF parser", "Frankfurt (eu-central-1)"],
-  ["Supabase", "PostgreSQL 16 + pgvector database & private object storage", "Frankfurt (eu-central-1)"],
-  ["OpenAI (Opt-in)", "Structured claim verification, memo drafting, vision sampling, embeddings, Investor Chat", "US / Provider-managed"],
-  ["Tavily (Opt-in)", "Public indexed web search for claim grounding and watchlist monitoring", "US / Provider-managed"],
-  ["Slack (Opt-in)", "Organization-configured incoming webhook alerts (minimal metadata only)", "Workspace-configured"],
-  ["Resend (Opt-in)", "Transactional magic sign-in link email delivery", "US / EU"],
-  ["Stripe (Opt-in GA)", "Subscription checkout, customer portal, and invoicing when live billing is enabled", "US / EU"],
+  ["Vercel", "Web application hosting", "Global Edge / US-EU"],
+  ["Render", "API, background workers and PDF reading", "Frankfurt (eu-central-1)"],
+  ["Supabase", "Database and private file storage", "Frankfurt (eu-central-1)"],
+  ["OpenAI (optional)", "Claim checking, memo drafting, reading slides, similarity search and company chat", "US / Provider-managed"],
+  ["Tavily (optional)", "Public web search for checking claims and monitoring watchlists", "US / Provider-managed"],
+  ["Slack (optional)", "Alerts to a channel your organization sets up, with minimal metadata", "Workspace-configured"],
+  ["Resend (optional)", "Sign-in and confirmation email", "US / EU"],
+  ["Stripe (not active yet)", "Checkout and invoices, once paid plans open", "US / EU"],
 ];
 
 export default function SubprocessorsPage() {
   return (
-    <main className="product-shell" style={{ maxWidth: 860, paddingBlock: 48 }}>
-      <p><Link href="/" className="text-button">← Back to The VC Brain</Link></p>
-      <span className="section-kicker">Transparency &amp; Compliance</span>
-      <h1>AI &amp; Infrastructure Subprocessors</h1>
-      <p>Opt-in AI and search subprocessors receive data only after explicit user acknowledgment and within configured platform and organization spend caps.</p>
-      <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 24, fontSize: 14 }}>
-        <thead>
-          <tr style={{ textAlign: "left", borderBottom: "1px solid var(--color-border-subtle)" }}>
-            <th style={{ padding: "10px 8px" }}>Provider</th>
-            <th style={{ padding: "10px 8px" }}>Purpose</th>
-            <th style={{ padding: "10px 8px" }}>Region</th>
-          </tr>
-        </thead>
-        <tbody>
-          {SUBPROCESSORS.map(([name, purpose, region]) => (
-            <tr key={name} style={{ borderBottom: "1px solid var(--color-border-subtle)" }}>
-              <td style={{ padding: "10px 8px", fontWeight: 600 }}>{name}</td>
-              <td style={{ padding: "10px 8px" }}>{purpose}</td>
-              <td style={{ padding: "10px 8px" }}>{region}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </main>
+    <div className="site-page">
+      <SiteHeader actions={<Link className="secondary-button" href="/login">Sign in</Link>} />
+      <main className="site-wrap">
+        <article className="prose-page">
+          <h1>Subprocessors</h1>
+          <p>These companies process data for The VC Brain. The optional ones receive data only after someone in your organization turns the feature on and acknowledges it, and only within your spending caps.</p>
+          <div className="table-scroll">
+            <table className="plain-table">
+              <thead><tr><th scope="col">Provider</th><th scope="col">What it does</th><th scope="col">Region</th></tr></thead>
+              <tbody>
+                {SUBPROCESSORS.map(([name, purpose, region]) => (
+                  <tr key={name}><th scope="row">{name}</th><td>{purpose}</td><td>{region}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </main>
+      <SiteFooter />
+    </div>
   );
 }

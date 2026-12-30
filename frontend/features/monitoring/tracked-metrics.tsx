@@ -53,6 +53,11 @@ async function responseData(response: Response) {
   return data;
 }
 
+function plainNumber(value: number | string | null) {
+  const text = String(value ?? "");
+  return text.includes(".") ? text.replace(/\.?0+$/, "") : text;
+}
+
 function dateLabel(value: string) {
   const date = new Date(`${value.slice(0, 10)}T12:00:00`);
   return Number.isNaN(date.getTime()) ? "Date unavailable" : new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", year: "numeric" }).format(date);
@@ -188,16 +193,16 @@ export function TrackedMetrics({ companyId, organizationId, role, evidence, isOr
   };
 
   return <section className="tracked-metrics" aria-label="Tracked company metrics">
-    <header><div><span className="section-kicker">Evidence-linked monitoring</span><h4>Tracked metrics <span>{metrics.length}</span></h4></div><small>Threshold crossings prompt review; they do not prove momentum.</small></header>
+    <header><div><h3>Tracked metrics <span>{metrics.length}</span></h3></div><small>Threshold crossings prompt review; they do not prove momentum.</small></header>
     {error && <p className="company-note-error" role="alert">{error} Drafts stay in place.</p>}
     {message && <p className="company-note-message" role="status">{message}</p>}
     {loading ? <p className="company-notes-empty" role="status">Loading metric history…</p> : !metrics.length ? <p className="company-notes-empty">No metrics tracked yet. Add a threshold for a figure your team wants to revisit.</p> : metrics.map((metric) => {
       const latestAccepted = metric.observations.find((item) => item.review_status === "accepted");
       return <article className="tracked-metric-card" key={metric.metric_id}>
-        <div className="tracked-metric-heading"><div><strong>{metric.name}</strong><small>{metric.threshold_direction === "above" ? "Alert when rising above" : "Alert when falling below"} {metric.threshold_value} {metric.unit}</small></div><b>{latestAccepted ? `${latestAccepted.value} ${metric.unit}` : "No accepted value"}</b></div>
+        <div className="tracked-metric-heading"><div><strong>{metric.name}</strong><small>{metric.threshold_direction === "above" ? "Alert when rising above" : "Alert when falling below"} {plainNumber(metric.threshold_value)} {metric.unit}</small></div><b>{latestAccepted ? `${plainNumber(latestAccepted.value)} ${metric.unit}` : "No accepted value"}</b></div>
         {metric.observations.map((observation) => <div className={`metric-observation ${observation.review_status}`} key={observation.observation_id}>
-          <div><strong>{observation.value} {metric.unit}</strong><span>{dateLabel(observation.observed_on)} · {provenanceLabel(observation.provenance)} · {observation.review_status}</span></div>
-          {observation.threshold_crossed && <p className="metric-crossing">Threshold crossed · {observation.previous_value} → {observation.value} {metric.unit} · review the evidence trail</p>}
+          <div><strong>{plainNumber(observation.value)} {metric.unit}</strong><span>{dateLabel(observation.observed_on)} · {provenanceLabel(observation.provenance)} · {observation.review_status}</span></div>
+          {observation.threshold_crossed && <p className="metric-crossing">Threshold crossed · {plainNumber(observation.previous_value)} → {plainNumber(observation.value)} {metric.unit} · review the evidence trail</p>}
           <blockquote>{observation.supporting_excerpt}</blockquote>
           <small>{observation.review_status === "pending" ? `Submitted by ${observation.submitter_name}` : observation.review_status === "accepted" ? `Reviewed by ${observation.reviewer_name} · ${dateLabel(observation.reviewed_at || observation.observed_on)}` : `Rejected by ${observation.reviewer_name}`}{observation.review_note ? ` · ${observation.review_note}` : ""}</small>
           {observation.source_url && <a href={observation.source_url} target="_blank" rel="noreferrer">{observation.source_name}</a>}

@@ -83,24 +83,24 @@ test("admins can view plan usage and submit a payment-free upgrade request; view
     return route.fulfill({ json: {} });
   });
 
-  await page.goto("/");
-  await page.getByRole("button", { name: "Plan" }).click();
-  await expect(page.getByRole("heading", { name: "Workspace plan & usage" })).toBeVisible();
+  await page.goto("/?view=settings");
+  await page.getByRole("button", { name: "Plan and usage" }).click();
+  await expect(page.getByRole("heading", { name: "Workspace plan and usage" })).toBeVisible();
   await expect(page.getByText("Payments are not enabled yet.")).toBeVisible();
-  await expect(page.getByText("3 / 10")).toBeVisible();
-  await expect(page.getByText("Billing & Invoices (Coming soon)")).toBeVisible();
+  await expect(page.getByText("3 of 10")).toBeVisible();
+  await expect(page.getByText(/Invoices will appear here once billing opens/)).toBeVisible();
 
   await page.getByRole("button", { name: "Request Team" }).click();
   await page.getByLabel("Team size (optional)").fill("6");
   await page.getByLabel("Notes or timeline (optional)").fill("Q1 seed fund");
   await page.getByRole("button", { name: "Submit upgrade request" }).click();
   await expect(page.getByText("Upgrade request recorded. No payment has been collected.")).toBeVisible();
-  await expect(page.getByText("FREE → TEAM")).toBeVisible();
+  await expect(page.getByText("Free to Team")).toBeVisible();
 
   // Switch to viewer role and confirm upgrade controls are disabled
   role = "viewer";
-  await page.goto("/");
-  await page.getByRole("button", { name: "Plan" }).click();
-  await expect(page.getByRole("button", { name: "Request Team" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Admin managed" }).first()).toBeDisabled();
+  await page.goto("/?view=settings");
+  await page.getByRole("button", { name: "Plan and usage" }).click();
+  await expect(page.getByText("Current plan", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Request / })).toHaveCount(0);
 });

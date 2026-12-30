@@ -1435,6 +1435,11 @@ export interface components {
             email: string;
             /** Password */
             password: string;
+            /**
+             * Return To
+             * @default /
+             */
+            return_to: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {

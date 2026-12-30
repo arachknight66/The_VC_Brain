@@ -52,15 +52,17 @@ test("members can add shared dossier notes and ratings that viewers can only rea
 
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search company names" }).fill("Meridian");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Meridian Bio/ }).click();
 
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   const notesRegion = page.getByRole("region", { name: "Shared company notes" });
   await notesRegion.getByLabel("Add a shared note").fill("Three design partners confirmed active pilots.");
   await notesRegion.getByRole("button", { name: "Add note" }).click();
   await expect(notesRegion).toContainText("Three design partners confirmed active pilots.");
   expect(noteWrites).toBe(1);
 
+  await page.getByRole("tab", { name: "Overview" }).click();
   const ratingRegion = page.getByRole("region", { name: "Team conviction ratings" });
   await ratingRegion.getByLabel("My rating").selectOption("4");
   await ratingRegion.getByLabel("Rationale").fill("Strong early customer pull.");
@@ -71,10 +73,12 @@ test("members can add shared dossier notes and ratings that viewers can only rea
 
   role = "viewer";
   await page.goto("/?organizationId=org-dossier-role&company=company-dossier-role");
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   const viewerNotes = page.getByRole("region", { name: "Shared company notes" });
   await expect(viewerNotes).toContainText("Three design partners confirmed active pilots.");
   await expect(viewerNotes.getByLabel("Add a shared note")).toHaveCount(0);
   await expect(viewerNotes.getByRole("button", { name: "Add note" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Overview" }).click();
   const viewerRatings = page.getByRole("region", { name: "Team conviction ratings" });
   await expect(viewerRatings).toContainText("Strong early customer pull.");
   await expect(viewerRatings).toContainText("Viewer access is read-only");

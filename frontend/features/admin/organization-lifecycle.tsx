@@ -1,9 +1,7 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Download, ShieldCheck } from "lucide-react";
 import {
-  closeOtherHeaderPopovers,
   responseData,
   type Organization,
   type OrganizationDeletion,
@@ -80,32 +78,29 @@ export function ProductOrganizationLifecycle({ organization, onPendingChange }: 
   const purgeAvailableDate = state?.purge_job?.available_at ? new Date(state.purge_job.available_at) : null;
   const purgeJob = state?.purge_job;
   const pending = state?.deletion_status === "pending" || Boolean(state?.deleted_at);
-  return <details open={pending} className="product-invite product-organization-lifecycle">
-    <summary><ShieldCheck size={15} /> Organization lifecycle</summary>
-    <section aria-label="Organization deletion and recovery">
-      <strong>{pending ? "Deletion is scheduled" : "Delete organization"}</strong>
+  return <section className="settings-section product-organization-lifecycle" aria-label="Organization deletion and recovery">
+      <h2>{pending ? "Deletion is scheduled" : "Delete organization"}</h2>
       {pending ? <>
         <p role="status">This workspace is read-only while deletion is pending. Its private data and attached files are scheduled for permanent removal{purgeDate ? <> on <time dateTime={purgeDate.toISOString()}>{purgeDate.toLocaleString()}</time></> : " after the seven-day recovery window"}.</p>
         {purgeJob && <div className={`organization-purge-status${purgeJob.failure_detail ? " has-error" : ""}`} role={purgeJob.failure_detail ? "alert" : "status"} aria-live={purgeJob.failure_detail ? "assertive" : "polite"}>
-          <strong>{purgeJob.failure_detail ? "Last cleanup attempt needs a retry" : purgeJob.status === "running" ? "Private data cleanup is running" : purgeJob.status === "queued" ? "Private data cleanup is queued" : `Cleanup status · ${purgeJob.status}`}</strong>
-          {purgeJob.failure_code && <small>Issue: {purgeJob.failure_code.replaceAll("_", " ")}{purgeJob.attempt_count != null ? ` · attempt ${purgeJob.attempt_count}` : ""}</small>}
+          <strong>{purgeJob.failure_detail ? "Last cleanup attempt needs a retry" : purgeJob.status === "running" ? "Private data cleanup is running" : purgeJob.status === "queued" ? "Private data cleanup is queued" : `Cleanup status: ${purgeJob.status}`}</strong>
+          {purgeJob.failure_code && <small>Issue: {purgeJob.failure_code.replaceAll("_", " ")}{purgeJob.attempt_count != null ? `, attempt ${purgeJob.attempt_count}` : ""}</small>}
           {purgeJob.failure_detail && <p>{purgeJob.failure_detail}</p>}
-          {!purgeJob.failure_detail && purgeJob.attempt_count != null && <small>Attempt {purgeJob.attempt_count}{purgeJob.status === "queued" ? " · waiting for an available worker" : ""}</small>}
+          {!purgeJob.failure_detail && purgeJob.attempt_count != null && <small>Attempt {purgeJob.attempt_count}{purgeJob.status === "queued" ? ", waiting for an available worker" : ""}</small>}
           {purgeAvailableDate && <small>Next worker attempt: <time dateTime={purgeAvailableDate.toISOString()}>{purgeAvailableDate.toLocaleString()}</time></small>}
           {purgeJob.failure_detail && <small>Automatic retry is scheduled when capacity is available. You may also restore this organization before the recovery deadline.</small>}
         </div>}
-        <small>Restore before the deadline to keep this workspace and cancel its deletion request.</small>
+        <p>Restore before the deadline to keep this workspace.</p>
         <button className="secondary-button" type="button" disabled={busy} onClick={() => void restore()}>{busy ? "Restoring…" : "Restore organization"}</button>
       </> : <>
-        <small>Deletion immediately disables workspace activity. The organization remains recoverable for seven days, then its private data and files are permanently removed.</small>
+        <p>Work stops for everyone straight away. You can restore the organization for seven days. After that its data and files are permanently removed.</p>
         <form onSubmit={(event) => void requestDeletion(event)}>
-          <label>Type <b>{organization.name}</b> to schedule deletion<input autoComplete="off" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
-          <button className="organization-delete-button" type="submit" disabled={busy || confirmation.trim() !== organization.name}>{busy ? "Scheduling…" : "Schedule deletion"}</button>
+          <label><span>Type <b>{organization.name}</b> to schedule deletion</span><input autoComplete="off" value={confirmation} onChange={(event) => setConfirmation(event.target.value)} /></label>
+          <button className="danger-button" type="submit" disabled={busy || confirmation.trim() !== organization.name}>{busy ? "Scheduling…" : "Schedule deletion"}</button>
         </form>
       </>}
       {error && <p role="alert" className="invite-popover-error">{error} <button type="button" className="text-button" onClick={() => void refresh()}>Retry status</button></p>}
-    </section>
-  </details>;
+  </section>;
 }
 
 export function ProductOrganizationExport({ organizationId }: { organizationId: string }) {
@@ -223,25 +218,21 @@ export function ProductOrganizationExport({ organizationId }: { organizationId: 
 
   const failure = job?.failure?.detail || error;
   const progress = Math.max(0, Math.min(100, Math.round((job?.progress || 0) * 100)));
-  return <details className="product-invite product-organization-export" onToggle={closeOtherHeaderPopovers}>
-    <summary><Download size={15} /> Organization export</summary>
-    <section>
-      <strong>Export this organization</strong>
-      <small>Creates a private archive of organization data and attached files.</small>
+  return <section className="settings-section product-organization-export" aria-label="Organization export">
+      <header><div><h2>Export this organization</h2><p>Creates a private ZIP archive of the organization’s data and attached files.</p></div></header>
       <button className="secondary-button" type="button" disabled={busy || restoring || Boolean(job && !["succeeded", "failed", "cancelled"].includes(job.status))} onClick={() => void createExport()}>
         {restoring ? "Restoring export…" : busy ? "Starting export…" : error || job?.status === "failed" || job?.status === "cancelled" ? "Retry export" : "Export organization data"}
       </button>
       {job && !["failed", "cancelled"].includes(job.status) && <div className="organization-export-progress" role="status" aria-live="polite">
-        <span>{job.status === "succeeded" ? "Export ready" : `${job.status === "queued" ? "Queued" : "Exporting"}${job.current_stage ? ` · ${job.current_stage}` : ""}`}</span>
+        <span>{job.status === "succeeded" ? "Export ready" : `${job.status === "queued" ? "Queued" : "Exporting"}${job.current_stage ? `, ${job.current_stage.replaceAll("_", " ")}` : ""}`}</span>
         {job.status !== "succeeded" && <progress aria-label="Organization export progress" max={100} value={progress} />}
         {["queued", "running"].includes(job.status) && <button type="button" className="secondary-button" disabled={cancelBusy} onClick={() => void cancelExport()}>{cancelBusy ? "Cancelling…" : "Cancel export"}</button>}
       </div>}
       {job?.status === "cancelled" && <p className="organization-export-cancelled" role="status">Cancelled. No download is available.</p>}
       {failure && <p className="invite-popover-error" role="alert">{failure}</p>}
-      {job?.status === "succeeded" && downloadUrl && <>
+      {job?.status === "succeeded" && downloadUrl && <div className="export-actions">
         <a className="secondary-button" href={downloadUrl} download rel="noreferrer" referrerPolicy="no-referrer">Download organization export</a>
         <button type="button" className="secondary-button" onClick={() => void refreshDownloadLink()}>Refresh download link</button>
-      </>}
-    </section>
-  </details>;
+      </div>}
+  </section>;
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
 import { responseData } from "../workspace/types";
 import styles from "./nl-search-bar.module.css";
 
@@ -63,14 +62,6 @@ export function NlSearchBar({
   };
 
   return (
-    <details className={styles.panel}>
-      <summary className={styles.summary}>
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <SlidersHorizontal size={16} strokeWidth={1.5} />
-          Natural-language filter search
-        </span>
-        <small>Compound queries</small>
-      </summary>
       <div className={styles.body}>
         <form className={styles.row} onSubmit={(event) => void submit(event)}>
           <input
@@ -78,14 +69,14 @@ export function NlSearchBar({
             maxLength={400}
             onChange={(event) => setQuery(event.target.value)}
             aria-label="Natural-language company query"
-            placeholder="e.g. Berlin AI seed startups in diligence"
+            placeholder="Berlin AI seed startups in diligence"
           />
           <button
             type="submit"
             className="secondary-button"
             disabled={busy || !query.trim() || (useAi && !acknowledged)}
           >
-            {busy ? "Searching…" : "Run query"}
+            {busy ? "Searching…" : "Search"}
           </button>
         </form>
 
@@ -98,7 +89,7 @@ export function NlSearchBar({
               if (!event.target.checked) setAcknowledged(false);
             }}
           />
-          <span>Use AI to extract structured filters (otherwise uses lexical keyword search)</span>
+          <span>Use AI to understand the sentence. Without it, this matches keywords.</span>
         </label>
 
         {useAi && (
@@ -117,11 +108,11 @@ export function NlSearchBar({
         {filters && (
           <div className={styles.chips} aria-label="Extracted search filters">
             <span className={styles.chip}>
-              Mode: {status === "ai_parsed" ? "AI filters" : status === "lexical_fallback" ? "Lexical fallback" : "Lexical"}
+              {status === "ai_parsed" ? "Read by AI" : status === "lexical_fallback" ? "AI unavailable, matched keywords" : "Matched keywords"}
             </span>
             {filters.sector && <span className={styles.chip}>Sector: {filters.sector}</span>}
             {filters.stage && <span className={styles.chip}>Stage: {filters.stage}</span>}
-            {filters.geography && <span className={styles.chip}>Geo: {filters.geography}</span>}
+            {filters.geography && <span className={styles.chip}>Location: {filters.geography}</span>}
             {filters.pipeline_stage && <span className={styles.chip}>Pipeline: {filters.pipeline_stage}</span>}
             {filters.keywords.map((kw) => (
               <span key={kw} className={styles.chip}>Keyword: {kw}</span>
@@ -131,7 +122,7 @@ export function NlSearchBar({
 
         {results && (
           results.length === 0 ? (
-            <p className="saved-search-empty">No tenant companies matched those filters.</p>
+            <p className="saved-search-empty">No companies matched. Try fewer words.</p>
           ) : (
             <ul className={styles.resultList}>
               {results.map((item) => (
@@ -139,11 +130,11 @@ export function NlSearchBar({
                   <span>
                     <strong>{item.name}</strong>
                     <small style={{ display: "block" }}>
-                      {[item.sector, item.stage, item.geography].filter(Boolean).join(" · ") || "Company profile"}
+                      {[item.sector, item.stage, item.geography].filter(Boolean).join(", ") || "Company profile"}
                     </small>
                   </span>
                   <button type="button" className="text-button" onClick={() => onOpenCompany(item.company_id)}>
-                    Open dossier
+                    Open
                   </button>
                 </li>
               ))}
@@ -151,6 +142,5 @@ export function NlSearchBar({
           )
         )}
       </div>
-    </details>
   );
 }

@@ -45,28 +45,30 @@ test("admins can reach and use fund controls; members and viewers cannot access 
   const { writes, setRole } = await mockAdminWorkspace(page);
   await page.goto("/?organizationId=org-admin-controls");
 
-  const invite = page.locator(".product-invite").filter({ has: page.locator("summary", { hasText: "Invite" }) });
+  const openSection = async (section: string) => {
+    await page.getByRole("button", { name: /^Settings/ }).click();
+    await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
+  };
+  const invite = page.locator(".product-invite");
   const budget = page.locator(".product-budget");
   const team = page.locator(".product-team-access");
   const exportControl = page.locator(".product-organization-export");
   const lifecycle = page.locator(".product-organization-lifecycle");
-  await expect(invite).toBeVisible();
-  await expect(budget).toBeVisible();
-  await expect(team).toBeVisible();
+  await openSection("Export and delete");
   await expect(exportControl).toBeVisible();
   await expect(lifecycle).toBeVisible();
 
-  await budget.locator("summary").click();
-  await budget.getByLabel("Daily limit · USD").fill("25");
+  await openSection("Budget and storage");
+  await budget.getByLabel("Daily limit (USD)").fill("25");
   await budget.getByRole("button", { name: "Save limits" }).click();
-  await expect(budget).toContainText("Fund-level spend guard saved.");
+  await expect(budget).toContainText("Limits saved.");
 
-  await team.locator("summary").click();
+  await openSection("Team");
+  await expect(invite).toBeVisible();
   await expect(team.getByText("Ari Analyst")).toBeVisible();
   await team.getByLabel("Role for analyst@example.test").selectOption("viewer");
   await expect(team).toContainText("Ari Analyst is now a viewer.");
 
-  await invite.locator("summary").click();
   await invite.getByLabel("Email").fill("new.member@example.test");
   await invite.getByRole("button", { name: "Create link" }).click();
   await expect(invite.getByLabel("One-time invite link")).toHaveValue("https://app.example.test/invite/one-time");
@@ -79,12 +81,18 @@ test("admins can reach and use fund controls; members and viewers cannot access 
   for (const nextRole of ["member", "viewer"]) {
     setRole(nextRole);
     const protectedWrites = writes.length;
-    await page.goto("/?organizationId=org-admin-controls");
-    await expect(page.locator(".product-invite").filter({ has: page.locator("summary", { hasText: "Invite" }) })).toHaveCount(0);
-    await expect(page.locator(".product-budget")).toHaveCount(0);
-    await expect(page.locator(".product-team-access")).toHaveCount(0);
-    await expect(page.locator(".product-organization-export")).toHaveCount(0);
-    await expect(page.locator(".product-organization-lifecycle")).toHaveCount(0);
+    // A typed link to an administrator section falls back to the read-only team list.
+    for (const section of ["team", "budget", "data"]) {
+      await page.goto(`/?organizationId=org-admin-controls&view=settings&section=${section}`);
+      await expect(page.getByRole("heading", { name: "People", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Budget and storage" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Export and delete" })).toHaveCount(0);
+      await expect(page.getByRole("combobox", { name: /^Role for/ })).toHaveCount(0);
+      await expect(page.locator(".product-invite")).toHaveCount(0);
+      await expect(page.locator(".product-budget")).toHaveCount(0);
+      await expect(page.locator(".product-organization-export")).toHaveCount(0);
+      await expect(page.locator(".product-organization-lifecycle")).toHaveCount(0);
+    }
     expect(writes.slice(protectedWrites)).toEqual([]);
   }
 });

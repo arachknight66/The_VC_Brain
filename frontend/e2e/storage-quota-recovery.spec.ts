@@ -67,13 +67,14 @@ test("storage exhaustion preserves intake and keeps existing diligence accessibl
 
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search company names" }).fill("Existing Venture");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Existing Venture/ }).click();
   await expect(page.getByRole("heading", { name: "Existing Venture" })).toBeVisible();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await expect(page.getByText("Two design partners are using the prototype weekly.", { exact: true }).first()).toBeVisible();
 
-  await page.getByRole("button", { name: "Add a company" }).click();
-  const dialog = page.getByRole("dialog", { name: "Bring the deck. Keep the context." });
+  await page.getByRole("button", { name: "Add company" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a company" });
   await dialog.getByLabel("Founder name").fill("Avery Founder");
   await dialog.getByLabel("Company name").fill("New Solar Venture");
   await dialog.getByLabel("Upload pitch deck").setInputFiles({
@@ -86,10 +87,11 @@ test("storage exhaustion preserves intake and keeps existing diligence accessibl
   await expect(dialog.getByRole("alert")).toContainText("Ask an administrator to raise the cap or remove unused decks.");
   await expect(dialog.getByLabel("Founder name")).toHaveValue("Avery Founder");
   await expect(dialog.getByLabel("Company name")).toHaveValue("New Solar Venture");
-  await expect(dialog.getByText("new-solar-deck.txt · 0.0 MB")).toBeVisible();
+  await expect(dialog.getByText("new-solar-deck.txt (0.0 MB)")).toBeVisible();
   expect(rejectedUploads).toBe(1);
 
   await dialog.getByRole("button", { name: "Close intake" }).click();
   await expect(page.getByRole("heading", { name: "Existing Venture" })).toBeVisible();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await expect(page.getByText("Two design partners are using the prototype weekly.", { exact: true }).first()).toBeVisible();
 });

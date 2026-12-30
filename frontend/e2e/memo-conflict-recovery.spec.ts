@@ -60,6 +60,7 @@ test("preserves and rebases a memo draft after a concurrent revision", async ({ 
   });
 
   await page.goto("/?organizationId=org-memo&company=company-memo");
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   const memo = page.getByRole("region", { name: "Versioned investment memo" });
   await expect(memo.getByLabel("Markdown draft")).toHaveValue("## Thesis\n\nOriginal memo");
   const draft = "## Thesis\n\nMy analysis adds the market-size caveat.";
@@ -134,6 +135,7 @@ test("two signed-in sessions preserve the losing editor draft after a concurrent
       return route.fulfill({ json: {} });
     });
     await page.goto(`/?organizationId=${organization.id}&company=${company.company_id}`);
+    await page.getByRole("tab", { name: "Evaluations" }).click();
     await expect(page.getByRole("region", { name: "Versioned investment memo" }).getByLabel("Markdown draft"))
       .toHaveValue("## Thesis\n\nOriginal memo");
   }

@@ -53,23 +53,22 @@ test("members manage the shared watchlist while viewers can only read it", async
 
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search company names" }).fill("Meridian");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Meridian Bio/ }).click();
-  await page.getByRole("button", { name: "Watch" }).click();
+  await page.getByRole("button", { name: "Watch", exact: true }).click();
   await expect(page.getByText("Added to the team watchlist.")).toBeVisible();
   expect(writes).toBe(1);
 
   role = "viewer";
   await page.goto("/?organizationId=org-watch-role&company=company-watch-one");
-  await expect(page.locator(".dossier-content")).toContainText("On watchlist");
-  await expect(page.getByRole("button", { name: "Watch" })).toHaveCount(0);
+  await expect(page.locator(".dossier-content")).toContainText("Watching");
+  await expect(page.getByRole("button", { name: "Watch", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Remove Meridian Bio from watchlist" })).toHaveCount(0);
   expect(writes).toBe(1);
   expect(watchlistDeletes).toBe(0);
 
   role = "member";
   await page.goto("/?organizationId=org-watch-role");
-  await page.getByRole("button", { name: "Discovery" }).click();
   const watchlist = page.locator(".watchlist-panel");
   await expect(watchlist).toContainText("Meridian Bio");
   await watchlist.getByRole("button", { name: "Remove Meridian Bio from watchlist" }).click();

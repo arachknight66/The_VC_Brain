@@ -1,36 +1,73 @@
-# VC Brain design tokens
+# VC Brain design system
 
-The app shell defines the current design source of truth in `frontend/app/globals.css`. Tokens use three layers so a visual adjustment does not require changing each component:
+The source of truth is `frontend/app/globals.css`. This page explains the reasoning, so that a new screen looks like it belongs without copying an old one.
 
-1. **Primitive** values define palette colors and are the only place to add raw brand colors.
-2. **Semantic** values give those colors a role, such as primary text, raised surface, action, warning, or focus. The dark theme overrides this layer.
-3. **Component** values define shared behavior for controls and cards, including primary/secondary button states.
+## The idea
 
-## Direction
+The product keeps four things apart: what a founder claims, what a source shows, what a model infers, and what a partner decides. The interface follows the same rule. It is a quiet ledger in ink on white, and colour appears only when it says something about evidence.
 
-Use warm ivory surfaces and graphite dark surfaces, with electric lime for focus and primary actions. The tone should feel lively and exploratory while keeping evidence, dates, confidence, and decisions easy to scan. Use the existing Geist typeface and preserve readable contrast. Use text and icons with status colors; color alone must not carry meaning.
+- **Ink is for action.** Primary buttons are near-black (`--button-primary-bg`).
+- **Blue is for links and keyboard focus** (`--color-accent`, `--color-focus`). It never decorates.
+- **Yellow marker is for sourced passages only.** If text is highlighted, someone can open the page it came from.
+- **Green, amber and red are for evidence state.** They always come with a word, because colour alone must not carry meaning.
 
-## Token groups
+## Tokens
 
-| Group | Examples | Use |
-| --- | --- | --- |
-| Primitive colors | `--primitive-ivory-50`, `--primitive-graphite-950`, `--primitive-lime-400` | Palette definitions only |
-| Semantic colors | `--color-text-primary`, `--color-surface-raised`, `--color-action`, `--color-focus` | Application-wide meaning and theme changes |
-| Spacing | `--space-1` through `--space-8` | Layout gaps and padding |
-| Typography | `--typeface-sans`, `--typeface-mono`, `--font-size-body`, `--line-height-body` | Reading hierarchy and code/data treatment |
-| Shape and motion | `--radius-control`, `--radius-card`, `--radius-dialog`, `--motion-fast`, `--motion-standard` | Consistent control geometry and transitions |
-| Component colors | `--button-primary-bg`, `--button-secondary-hover-bg`, `--card-bg` | Reusable control and card variants |
+Tokens have three layers. Change the lowest layer that fits.
 
-The legacy aliases (`--ink`, `--muted`, `--surface`, `--blue`, and related names) remain during component migration. New UI should use semantic or component tokens directly. Do not add new palette hex values to component selectors; add a primitive and semantic mapping instead. Keep any one-off visualization colors distinct from evidence-state colors and label them in the chart.
+1. **Primitive** values (`--primitive-ink-900`, `--primitive-grey-100`) define the palette. Raw colours live only here.
+2. **Semantic** values (`--color-text-primary`, `--color-surface-raised`, `--color-focus`) give a colour a job.
+3. **Component** values (`--button-primary-bg`) exist where a shared control needs its own state.
 
-## Interaction and density
+Do not write a hex value in a component selector. An undefined variable fails silently in CSS, so check a new name against the `:root` block.
 
-- Preserve visible keyboard focus. `--color-focus` is the shared focus color.
-- Keep hover, disabled, error, success, and loading states explicit. Disabled actions retain a visible explanation where the user can recover.
-- Respect `prefers-reduced-motion`; do not make motion necessary to understand a state change.
-- Comfortable and compact density change spacing, not text meaning or available controls.
-- A map or visualization can support discovery, but all critical actions must remain available in a keyboard-accessible list or form.
+## Type
 
-## Adding a component
+| Use | Face |
+| --- | --- |
+| Everything in the interface | Libre Franklin (`--font-sans`) |
+| Words quoted from a deck or a source | Source Serif 4 (`--font-source`) |
+| Memo Markdown, keyboard keys and code | The system monospace face |
 
-Define component tokens when a shared component needs independent state styling. Keep the semantic alias responsible for light/dark adaptation, then consume component tokens in the selector. Add a source-contract assertion for important token relationships and verify the resulting component in both themes before using it across workflows.
+The serif is a signal, not a style. A reader learns that serif text was written by somebody else, so do not use it for headings or for our own copy.
+
+## Layout
+
+- The workspace has a sidebar, a list and a record. On a phone the record replaces the list, and "All companies" goes back.
+- Each screen has one `h1` that names it, and at most one primary button in its header.
+- Cards do not go inside cards. Use a rule or space to separate parts of a card.
+- Wide tables scroll in their own container or turn into stacked rows (`data-label`). The page itself never scrolls sideways, down to 320 pixels.
+- Comfortable and compact spacing change spacing only. They never hide a control or change wording.
+- There is one light theme.
+
+## No dead ends
+
+Every state must offer a next step that works for the person who sees it.
+
+| State | What it must offer |
+| --- | --- |
+| Empty list | The action that fills it, or, for a viewer, who can |
+| No results | A way to clear the filters |
+| Request failed | Retry, and a sentence that says whether work was lost |
+| Session ended | Sign in again |
+| Removed from a workspace | Other workspaces, or a different account |
+| Service starting | An automatic retry that says it is happening |
+| Unknown address, crash | `app/not-found.tsx`, `app/error.tsx`, `app/global-error.tsx`: a retry and a way home |
+
+Error pages never show a stack trace or an exception message. `error.tsx` shows the reference code that Next.js also writes to the server log.
+
+## Words
+
+- Say what happened, then what to do. Name controls by what they do: "Filter", not "Submit".
+- Do not claim more than the evidence allows. "Checked, no indexed results" is not the same as "nothing found".
+- Do not present sample data as real. Illustrations are labelled as illustrations.
+
+## Accessibility
+
+- Keep keyboard focus visible, and return it to the control that opened a dialog.
+- `prefers-reduced-motion` turns transitions off. No state change may depend on motion.
+- The stage map is a second view of the company list. Anything it can do, the list can do.
+
+## Checking a change
+
+`npm run test:e2e` drives every flow and compares reference images in `frontend/e2e/visual-regression.spec.ts-snapshots`. When a visual change is intended, look at the new image before you save it with `--update-snapshots`.

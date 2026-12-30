@@ -1,12 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+const company = { company_id: "company-semantic", name: "Harbor Climate", sector: "Climate", stage: "Seed", updated_at: "2026-11-16T12:00:00Z" };
 const organization = { id: "org-semantic", name: "Semantic Test Fund" };
 
 async function openWorkspace(page: import("@playwright/test").Page, role = "member") {
   await page.route("**/api/organizations**", (route) => route.fulfill({ json: { organization, organizations: [organization], role } }));
   await page.route("**/api/vc/api/v1/**", (route) => {
     const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/companies/search")) return route.fulfill({ json: { results: [], next_cursor: null } });
+    if (path.endsWith("/companies/search")) return route.fulfill({ json: { results: [company], next_cursor: null } });
     if (path.endsWith("/jobs")) return route.fulfill({ json: { jobs: [] } });
     if (path.endsWith("/watchlists")) return route.fulfill({ json: { watchlists: [] } });
     if (path.endsWith("/signals")) return route.fulfill({ json: { signals: [] } });
@@ -19,7 +20,7 @@ async function openWorkspace(page: import("@playwright/test").Page, role = "memb
     return route.fulfill({ json: {} });
   });
   await page.goto("/");
-  await expect(page.getByRole("heading", { name: role === "viewer" ? "Your team’s research will show up here." : "Start with one company you’re curious about." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Companies", level: 1 })).toBeVisible();
 }
 
 test("semantic search requires per-request disclosure and reports lexical fallback honestly", async ({ page }) => {
@@ -33,6 +34,7 @@ test("semantic search requires per-request disclosure and reports lexical fallba
     return route.fulfill({ json: { results: [], mode: "lexical", embedding_status: "budget_exhausted" } });
   });
 
+  await page.getByRole("tab", { name: "By meaning" }).click();
   await page.getByLabel("Semantic search query").fill("climate risk analytics");
   await expect(page.getByRole("button", { name: "Search meaning" })).toBeDisabled();
   await page.getByLabel(/I understand this query may be sent/).check();
@@ -45,6 +47,7 @@ test("semantic search requires per-request disclosure and reports lexical fallba
 
 test("viewers can use semantic search but cannot index summaries", async ({ page }) => {
   await openWorkspace(page, "viewer");
+  await page.getByRole("tab", { name: "By meaning" }).click();
   await expect(page.getByRole("heading", { name: "Search by meaning" })).toBeVisible();
   await expect(page.getByText(/Add company summary to semantic index/)).toHaveCount(0);
   await expect(page.getByText(/Add this evaluation summary to semantic index/)).toHaveCount(0);

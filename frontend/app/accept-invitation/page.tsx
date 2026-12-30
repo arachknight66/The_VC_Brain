@@ -1,8 +1,23 @@
+import type { Metadata } from "next";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { getAppUser } from "../app-auth";
+import { microsoftOAuthConfigured } from "../microsoft-auth";
+import { SignInPanel } from "../../features/auth/sign-in-panel";
+import { SiteFooter, SiteHeader } from "../../features/system/site-chrome";
 import AcceptInvitation from "./accept-invitation";
 
 export const dynamic = "force-dynamic";
+// The invitation token is in this page's address: never pass it on as a referrer.
+export const metadata: Metadata = { title: "Workspace invitation", referrer: "no-referrer", robots: { index: false } };
+
+function InvitationFrame({ children }: { children: ReactNode }) {
+  return <div className="site-page">
+    <SiteHeader />
+    <main className="invite-shell"><section className="invite-card">{children}</section></main>
+    <SiteFooter />
+  </div>;
+}
 
 export default async function AcceptInvitationPage({
   searchParams,
@@ -17,23 +32,24 @@ export default async function AcceptInvitationPage({
   const user = await getAppUser();
 
   if (!valid) {
-    return <main className="invite-shell"><section className="invite-card">
-      <span className="section-kicker">Workspace invitation</span>
+    return <InvitationFrame>
       <h1>This invitation link is incomplete</h1>
-      <p>Ask the person who invited you to create a fresh link.</p>
-      <Link className="secondary-button" href="/">Back to The VC Brain</Link>
-    </section></main>;
+      <p>Part of the address is missing. Copy the whole link from the message you received, or ask the person who invited you for a new one.</p>
+      <Link className="primary-button" href="/">{user ? "Go to your workspace" : "Go to The VC Brain"}</Link>
+    </InvitationFrame>;
   }
+
+  const invitationPath = `/accept-invitation?organizationId=${encodeURIComponent(organizationId)}&token=${encodeURIComponent(token)}`;
 
   if (!user) {
-    const returnTo = `/accept-invitation?organizationId=${encodeURIComponent(organizationId)}&token=${encodeURIComponent(token)}`;
-    return <main className="invite-shell"><section className="invite-card">
-      <span className="section-kicker">Workspace invitation</span>
+    return <InvitationFrame>
       <h1>Sign in to join your team</h1>
-      <p>Use the Google account that received this invitation. Membership is checked against the invited email.</p>
-      <Link className="primary-button" href={`/api/auth/google/start?return_to=${encodeURIComponent(returnTo)}`}>Continue with Google</Link>
-    </section></main>;
+      <p>Use the email address that received this invitation. The link only works for that address.</p>
+      <SignInPanel returnTo={invitationPath} microsoftEnabled={microsoftOAuthConfigured()} />
+    </InvitationFrame>;
   }
 
-  return <AcceptInvitation organizationId={organizationId} token={token} email={user.email} />;
+  return <InvitationFrame>
+    <AcceptInvitation organizationId={organizationId} token={token} email={user.email} invitationPath={invitationPath} />
+  </InvitationFrame>;
 }

@@ -90,10 +90,9 @@ export function SemanticSearchPanel({
   return <section className="semantic-search-panel" aria-labelledby="semantic-search-title">
     <div className="semantic-search-heading">
       <div>
-        <h3 id="semantic-search-title">Search by meaning</h3>
+        <h2 id="semantic-search-title">Search by meaning</h2>
         <p>Find related company and diligence summaries even when they use different words.</p>
       </div>
-      <span className="section-kicker">Optional private index</span>
     </div>
     <form className="semantic-search-form" onSubmit={(event) => void submit(event)}>
       <label className="sr-only" htmlFor="semantic-search-query">Semantic search query</label>

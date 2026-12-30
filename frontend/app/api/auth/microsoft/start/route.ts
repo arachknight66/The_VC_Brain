@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { authFailureUrl } from "../../../../auth-errors";
 import {
   authCookieOptions,
   GOOGLE_FLOW_TTL_SECONDS,
@@ -19,9 +20,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const returnTo = safeRelativeReturnPath(url.searchParams.get("return_to"));
   if (!microsoftOAuthConfigured()) {
-    const target = new URL("/", url.origin);
-    target.searchParams.set("auth_error", "Microsoft sign-in is not configured for this workspace");
-    return Response.redirect(target);
+    return Response.redirect(authFailureUrl(url.origin, "microsoft_unavailable", returnTo));
   }
 
   const state = randomBase64Url(24);

@@ -24,8 +24,8 @@ async function openWorkspace(page: import("@playwright/test").Page) {
 test("mobile intake upload retry preserves the form and selected deck", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 667 });
   await openWorkspace(page);
-  await page.getByRole("button", { name: /Start intake/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Bring the deck. Keep the context." });
+  await page.getByRole("button", { name: "Add a company" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a company" });
   await dialog.getByLabel("Founder name").fill("Avery Founder");
   await dialog.getByLabel("Company name").fill("Mobile Recovery Labs");
   await dialog.getByLabel("Upload pitch deck").setInputFiles({
@@ -40,7 +40,7 @@ test("mobile intake upload retry preserves the form and selected deck", async ({
   await expect(dialog.getByRole("alert")).toContainText("temporarily unavailable");
   await expect(dialog.getByLabel("Founder name")).toHaveValue("Avery Founder");
   await expect(dialog.getByLabel("Company name")).toHaveValue("Mobile Recovery Labs");
-  await expect(dialog.getByText("mobile-deck.txt · 0.0 MB")).toBeVisible();
+  await expect(dialog.getByText("mobile-deck.txt (0.0 MB)")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Save and queue" })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
@@ -72,8 +72,9 @@ test("mobile deck review keeps OCR context and original-page retry reachable wit
   });
 
   await page.getByRole("textbox", { name: "Search company names" }).fill("mobile");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Mobile Deck Co/ }).click();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await page.getByRole("button", { name: "Open deck page 2" }).click();
   const review = page.getByRole("region", { name: "Deck evidence for pilot.pdf" });
   await expect(review.getByText("OCR text, verify against original")).toBeVisible();

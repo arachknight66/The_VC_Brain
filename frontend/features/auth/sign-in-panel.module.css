@@ -1,20 +1,8 @@
 .panel {
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
   width: 100%;
-  padding: var(--space-6);
-  border-radius: var(--radius-card);
-  background: #ffffff;
-  color: #0b1628;
-  border: 1px solid rgba(11, 22, 40, 0.12);
-}
-
-.panelBare {
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
 }
 
 .oauthRow {
@@ -31,27 +19,11 @@
   text-decoration: none;
 }
 
-.assurance {
-  margin: 0;
-  display: flex;
-  align-items: flex-start;
-  gap: var(--space-2);
-  color: #465468;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.assurance svg {
-  flex: none;
-  margin-top: 2px;
-  color: #6b7a8f;
-}
-
 .divider {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  color: #6b7a8f;
+  color: var(--color-text-tertiary);
   font-size: 12px;
 }
 
@@ -60,7 +32,7 @@
   content: "";
   flex: 1;
   height: 1px;
-  background: rgba(11, 22, 40, 0.1);
+  background: var(--color-border-subtle);
 }
 
 .modeTabs {
@@ -69,15 +41,14 @@
   gap: var(--space-1);
   padding: var(--space-1);
   border-radius: var(--radius-control);
-  background: #f4f6f9;
-  border: 1px solid rgba(11, 22, 40, 0.08);
+  background: var(--color-surface-muted);
 }
 
 .modeTab {
   min-height: 32px;
   border: 0;
   background: transparent;
-  color: #465468;
+  color: var(--color-text-secondary);
   font: inherit;
   font-size: 13px;
   font-weight: 500;
@@ -88,13 +59,12 @@
 }
 
 .modeTab:hover {
-  color: #0b1628;
+  color: var(--color-text-primary);
 }
 
 .modeTab[aria-pressed="true"] {
-  background: #ffffff;
-  color: #0b1628;
-  box-shadow: 0 1px 2px rgba(11, 22, 40, 0.08);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
 }
 
 .form {
@@ -109,67 +79,58 @@
   gap: var(--space-1);
   font-size: 13px;
   font-weight: 500;
-  color: #465468;
+  color: var(--color-text-secondary);
 }
 
 .field input {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 var(--space-3);
   border-radius: var(--radius-control);
-  border: 1px solid rgba(11, 22, 40, 0.16);
-  background: #ffffff;
-  color: #0b1628;
+  border: 1px solid var(--color-border-strong);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
   font: inherit;
   font-size: 14px;
   transition: border-color var(--motion-fast) var(--ease-standard);
 }
 
 .field input:focus {
-  border-color: #1546d6;
+  border-color: var(--color-focus);
   outline: none;
 }
 
 .field input:focus-visible {
-  outline: 2px solid #1546d6;
+  outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
 
 .submitButton {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
   margin-top: var(--space-1);
-  background: #f4f6f9;
-  color: #0b1628;
-  border-color: rgba(11, 22, 40, 0.14);
-}
-
-.submitButton:hover {
-  background: #e9eef5;
 }
 
 .error {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  border: 1px solid rgba(198, 40, 40, 0.25);
-  background: #fef2f2;
+  background: var(--color-danger-subtle);
   font-size: 13px;
-  color: #b91c1c;
+  color: var(--color-danger);
 }
 
 .status {
   margin: 0;
-  padding: var(--space-2) var(--space-3);
+  padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  border: 1px solid rgba(21, 70, 214, 0.22);
-  background: #eff4ff;
+  background: var(--color-accent-subtle);
   font-size: 13px;
-  color: #0b1628;
+  color: var(--color-text-primary);
 }
 
 .previewLink {
-  color: #1546d6;
+  color: var(--color-focus);
   font-weight: 500;
   text-decoration: underline;
 }

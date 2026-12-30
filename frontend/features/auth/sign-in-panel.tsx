@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { KeyRound, Lock, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import styles from "./sign-in-panel.module.css";
@@ -9,23 +8,21 @@ import styles from "./sign-in-panel.module.css";
 export type AuthMode = "magic" | "signin" | "signup";
 
 export function SignInPanel({
-  googleHref,
-  microsoftHref,
+  returnTo = "/",
   microsoftEnabled,
   initialMode = "magic",
   authError,
   initialStatus,
-  bare = false,
 }: {
-  googleHref: string;
-  microsoftHref: string;
+  /** Same-origin path to land on after sign-in, whichever method is used. */
+  returnTo?: string;
   microsoftEnabled: boolean;
   initialMode?: AuthMode;
   authError?: string;
   initialStatus?: string;
-  bare?: boolean;
 }) {
   const router = useRouter();
+  const returnQuery = `return_to=${encodeURIComponent(returnTo)}`;
   const [mode, setMode] = useState<AuthMode>(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -46,7 +43,7 @@ export function SignInPanel({
         const res = await fetch("/api/auth/email/magic-link", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, return_to: "/" }),
+          body: JSON.stringify({ email, return_to: returnTo }),
         });
         const data = (await res.json().catch(() => ({}))) as {
           error?: string;
@@ -64,7 +61,7 @@ export function SignInPanel({
       }
 
       const endpoint = mode === "signup" ? "/api/auth/email/register" : "/api/auth/email/login";
-      const payload = mode === "signup" ? { email, password, display_name: displayName } : { email, password };
+      const payload = mode === "signup" ? { email, password, display_name: displayName, return_to: returnTo } : { email, password };
       const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -86,7 +83,7 @@ export function SignInPanel({
         return;
       }
       router.refresh();
-      router.push("/");
+      router.push(returnTo);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Authentication failed");
     } finally {
@@ -95,27 +92,20 @@ export function SignInPanel({
   };
 
   return (
-    <div className={bare ? `${styles.panel} ${styles.panelBare}` : styles.panel}>
+    <div className={styles.panel}>
       <div className={styles.oauthRow}>
-        <Link prefetch={false} className={`primary-button ${styles.oauthButton}`} href={googleHref}>
+        <Link prefetch={false} className={`secondary-button ${styles.oauthButton}`} href={`/api/auth/google/start?${returnQuery}`}>
           Continue with Google
         </Link>
         {microsoftEnabled && (
-          <Link prefetch={false} className={`secondary-button ${styles.oauthButton}`} href={microsoftHref}>
+          <Link prefetch={false} className={`secondary-button ${styles.oauthButton}`} href={`/api/auth/microsoft/start?${returnQuery}`}>
             Continue with Microsoft
           </Link>
         )}
       </div>
 
-      <p className={styles.assurance}>
-        <Lock size={16} strokeWidth={1.5} />
-        <span>
-          Sign in with Google{microsoftEnabled ? ", Microsoft," : ""} or work email to create a private workspace or accept an invite
-        </span>
-      </p>
-
       <div className={styles.divider} role="separator">
-        <span>or continue with email</span>
+        <span>or use your work email</span>
       </div>
 
       <div className={styles.modeTabs} role="group" aria-label="Email authentication method">
@@ -167,7 +157,6 @@ export function SignInPanel({
               maxLength={120}
               value={displayName}
               onChange={(event) => setDisplayName(event.target.value)}
-              placeholder="Ada Partner"
               autoComplete="name"
             />
           </label>
@@ -180,7 +169,7 @@ export function SignInPanel({
             maxLength={320}
             value={email}
             onChange={(event) => setEmail(event.target.value)}
-            placeholder="partner@fund.vc"
+            placeholder="you@yourfund.com"
             autoComplete="email"
           />
         </label>
@@ -194,7 +183,7 @@ export function SignInPanel({
               maxLength={128}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder={mode === "signup" ? "At least 10 characters" : "Enter password"}
+              placeholder={mode === "signup" ? "At least 10 characters" : undefined}
               autoComplete={mode === "signup" ? "new-password" : "current-password"}
             />
           </label>
@@ -214,11 +203,10 @@ export function SignInPanel({
             )}
           </p>
         )}
-        <button className={`secondary-button ${styles.submitButton}`} type="submit" disabled={busy}>
-          {mode === "magic" ? <Mail size={16} strokeWidth={1.5} /> : <KeyRound size={16} strokeWidth={1.5} />}
+        <button className={`primary-button ${styles.submitButton}`} type="submit" disabled={busy}>
           <span>
             {busy
-              ? "Working"
+              ? "Working…"
               : mode === "magic"
                 ? "Send magic sign-in link"
                 : mode === "signup"

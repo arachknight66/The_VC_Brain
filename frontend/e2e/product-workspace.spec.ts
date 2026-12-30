@@ -8,8 +8,9 @@ test("keeps explicit guest review access on loopback and rejects a public forwar
     await page.goto("/");
     await expect(page.locator(".landing-shell")).toBeVisible();
     await expect(page.locator(".product-shell")).toHaveCount(0);
-    await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
-    await expect(page.getByRole("dialog").getByRole("link", { name: /Continue with Google/ })).toBeVisible();
+    await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click();
+    await expect(page).toHaveURL(/\/login$/);
+    await expect(page.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
   }
 });
 
@@ -37,6 +38,11 @@ test("keeps invitation recovery after an email mismatch and removes the token fr
   await expect(page.locator(".invite-card [role=status]")).toContainText("You’re in.");
   expect(attempts).toBe(2);
 });
+
+async function openSettings(page: import("@playwright/test").Page, section: string) {
+  await page.getByRole("complementary", { name: "Workspace navigation" }).getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("navigation", { name: "Settings sections" }).getByRole("button", { name: section }).click();
+}
 
 async function openEmptyWorkspace(page: import("@playwright/test").Page, initialSignals: Array<Record<string, unknown>> = [], role = "admin", beforeNavigate?: () => Promise<unknown>) {
   await page.route("**/api/organizations**", async (route) => {
@@ -106,7 +112,7 @@ test("lets administrators change access, recover a pending invitation, and revok
     if (path.endsWith("/invitations")) return route.fulfill({ json: { invitations } });
     return route.fallback();
   });
-  await page.locator(".product-team-access > summary").click();
+  await openSettings(page, "Team");
   const role = page.getByLabel("Role for partner@example.com");
   await expect(role).toHaveValue("member");
   await role.selectOption("viewer");
@@ -178,7 +184,7 @@ test("retries a failed organization export and downloads the completed archive",
     job_id: "org-export-2", status: "succeeded", current_stage: "complete", failure: null, progress: 1,
     download_url: "https://private.example/export.zip?token=secret",
   } }));
-  await page.getByText("Organization export", { exact: true }).click();
+  await openSettings(page, "Export and delete");
   const button = page.getByRole("button", { name: "Export organization data" });
   await expect(button).toBeVisible();
   await button.click();
@@ -208,15 +214,14 @@ test("restores an in-flight organization export after a browser reload", async (
       download_url: "https://private.example/resumed.zip?token=secret",
     } });
   });
-  await page.getByText("Organization export", { exact: true }).click();
+  await openSettings(page, "Export and delete");
   await page.getByRole("button", { name: "Export organization data" }).click();
-  await expect(page.locator(".organization-export-progress")).toContainText("Exporting · archive");
+  await expect(page.locator(".organization-export-progress")).toContainText("Exporting, archive");
   expect(await page.evaluate(() => window.sessionStorage.getItem("vc-brain:organization-export:org-e2e"))).toBe("org-export-resume");
 
   reloaded = true;
   await page.reload();
   expect(await page.evaluate(() => window.sessionStorage.getItem("vc-brain:organization-export:org-e2e"))).toBe("org-export-resume");
-  await page.getByText("Organization export", { exact: true }).click();
   await expect.poll(() => statusRequests).toBeGreaterThanOrEqual(2);
   await expect(page.getByRole("link", { name: "Download organization export" })).toHaveAttribute("href", /private\.example\/resumed\.zip/);
   expect(statusRequests).toBeGreaterThanOrEqual(2);
@@ -237,7 +242,7 @@ test("lets an administrator cancel a queued organization export", async ({ page 
     }
     return route.continue();
   });
-  await page.getByText("Organization export", { exact: true }).click();
+  await openSettings(page, "Export and delete");
   await page.getByRole("button", { name: "Export organization data" }).click();
   const cancelButton = page.getByRole("button", { name: "Cancel export" });
   await expect(cancelButton).toBeVisible();
@@ -271,7 +276,7 @@ test("shows persisted review state after cancelling an evaluation with uncertain
     return route.fulfill({ json: deleteReceived ? awaitingReview : running });
   });
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Avery Founder");
   await dialog.getByLabel("Company name").fill("Cancel Review Labs");
@@ -295,6 +300,7 @@ test("refreshes sourcing cancellation state and explains a failed status refresh
     return route.fulfill({ status: 503, json: { detail: "Job status service is temporarily unavailable." } });
   });
 
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   await page.getByRole("textbox", { name: "Sourcing query" }).fill("climate software founders");
   await page.getByRole("button", { name: "Preview sources" }).click();
   const scan = page.locator(".sourcing-job");
@@ -308,25 +314,18 @@ test("refreshes sourcing cancellation state and explains a failed status refresh
 test("shows the empty live workspace and clear first step", async ({ page }) => {
   await openEmptyWorkspace(page);
   await expect(page.getByText("This workspace is live and starts empty.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Start intake/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Add a company" })).toBeVisible();
 });
 
-test("switches semantic colors across themes and restores density preferences", async ({ page }) => {
+test("switches row spacing from the account menu and restores it after a reload", async ({ page }) => {
   await openEmptyWorkspace(page);
-  const shell = page.locator("main.product-shell");
-  const themeToggle = page.getByRole("button", { name: "Switch to dark theme" });
-  await themeToggle.click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(14, 20, 32)");
-  await page.getByRole("button", { name: "Switch to light theme" }).click();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect.poll(() => page.locator("body").evaluate((element) => getComputedStyle(element).backgroundColor)).toBe("rgb(244, 246, 249)");
-
-  await page.getByRole("button", { name: "Switch to compact density" }).click();
+  const shell = page.locator(".product-shell");
+  await expect(shell).toHaveAttribute("data-density", "comfortable");
+  await page.getByLabel(/^Account menu for/).click();
+  await page.getByRole("button", { name: "Use compact spacing" }).click();
   await expect(shell).toHaveAttribute("data-density", "compact");
   await page.reload();
-  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
-  await expect(page.locator("main.product-shell")).toHaveAttribute("data-density", "compact");
+  await expect(shell).toHaveAttribute("data-density", "compact");
 });
 
 test("respects reduced-motion preference in the live workspace", async ({ page }) => {
@@ -340,7 +339,7 @@ test("respects reduced-motion preference in the live workspace", async ({ page }
 
 test("keeps intake fields and selected deck after upload failure", async ({ page }) => {
   await openEmptyWorkspace(page);
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Avery Founder");
   await dialog.getByLabel("Company name").fill("Recovery Labs");
@@ -355,7 +354,7 @@ test("keeps intake fields and selected deck after upload failure", async ({ page
   await expect(dialog.getByRole("alert")).toContainText("Intake service is temporarily unavailable.");
   await expect(dialog.getByLabel("Founder name")).toHaveValue("Avery Founder");
   await expect(dialog.getByLabel("Company name")).toHaveValue("Recovery Labs");
-  await expect(dialog.getByText("recovery-deck.txt · 0.0 MB")).toBeVisible();
+  await expect(dialog.getByText("recovery-deck.txt (0.0 MB)")).toBeVisible();
   await expect(dialog).toBeVisible();
 });
 
@@ -377,7 +376,7 @@ test("requires a human alias decision when intake finds a likely name match", as
     } });
   });
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Avery Founder");
   await dialog.getByLabel("Company name").fill("Meridian System Labs");
@@ -386,10 +385,10 @@ test("requires a human alias decision when intake finds a likely name match", as
   await dialog.getByRole("button", { name: "Save and queue" }).click();
 
   await expect(dialog.getByRole("alert")).toContainText("similar names");
-  await expect(dialog.getByText("89% name similarity · suggestion only")).toBeVisible();
+  await expect(dialog.getByText("89% name similarity (suggestion only)")).toBeVisible();
   await expect(dialog.getByText(/Similarity is a clue, not a match decision/)).toBeVisible();
   await expect(dialog.getByLabel("Company name")).toHaveValue("Meridian System Labs");
-  await dialog.getByRole("button", { name: "Confirm alias · new deck version" }).click();
+  await dialog.getByRole("button", { name: "Confirm alias & add version" }).click();
 
   await expect(dialog).toHaveCount(0);
   expect(requests).toHaveLength(2);
@@ -423,7 +422,7 @@ test("preserves upload and distinct-company choice when the explicit retry fails
     } });
   });
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Jordan Founder");
   await dialog.getByLabel("Company name").fill("Northstar Applied Intelligence");
@@ -438,7 +437,7 @@ test("preserves upload and distinct-company choice when the explicit retry fails
   await expect(dialog.getByRole("alert")).toContainText("temporarily unavailable");
   await expect(dialog.getByRole("button", { name: "Create as a separate company" })).toBeVisible();
   await expect(dialog.getByLabel("Company name")).toHaveValue("Northstar Applied Intelligence");
-  await expect(dialog.getByText("northstar-notes.txt · 0.0 MB")).toBeVisible();
+  await expect(dialog.getByText("northstar-notes.txt (0.0 MB)")).toBeVisible();
   await dialog.getByRole("button", { name: "Create as a separate company" }).click();
   await expect(dialog).toHaveCount(0);
 
@@ -462,7 +461,7 @@ test("lets a deck upload confirm a likely company alias and attach it to the sel
     } });
   });
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Morgan Founder");
   await dialog.getByLabel("Company name").fill("Meridian System Labs");
@@ -471,8 +470,8 @@ test("lets a deck upload confirm a likely company alias and attach it to the sel
   });
   await dialog.getByRole("checkbox", { name: /I understand this data may be sent/ }).check();
   await dialog.getByRole("button", { name: "Save and queue" }).click();
-  await expect(dialog.getByText("84% name similarity · suggestion only")).toBeVisible();
-  await dialog.getByRole("button", { name: "Confirm alias · new deck version" }).click();
+  await expect(dialog.getByText("84% name similarity (suggestion only)")).toBeVisible();
+  await dialog.getByRole("button", { name: "Confirm alias & add version" }).click();
   await expect(dialog).toHaveCount(0);
 
   expect(bodies).toHaveLength(2);
@@ -499,7 +498,7 @@ test("recovers from a corrupt PDF without losing intake details", async ({ page 
   }));
   await page.route(`**/api/vc/api/v1/jobs/${queuedJob.job_id}?*`, (route) => route.fulfill({ json: queuedJob }));
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Avery Founder");
   await dialog.getByLabel("Company name").fill("Recovery Labs");
@@ -516,7 +515,7 @@ test("recovers from a corrupt PDF without losing intake details", async ({ page 
   await expect(dialog.getByLabel("Company name")).toHaveValue("Recovery Labs");
   await expect(dialog.getByLabel("Sector")).toHaveValue("Climate software");
   await expect(disclosure).toBeChecked();
-  await expect(dialog.getByText("damaged-deck.pdf · 0.0 MB")).toBeVisible();
+  await expect(dialog.getByText("damaged-deck.pdf (0.0 MB)")).toBeVisible();
 
   await dialog.getByRole("button", { name: "Remove selected file", exact: true }).click();
   const fallbackText = dialog.getByLabel("Or paste deck text");
@@ -524,7 +523,7 @@ test("recovers from a corrupt PDF without losing intake details", async ({ page 
   await fallbackText.fill("Accessible fallback text for the damaged deck.");
   await dialog.getByRole("button", { name: "Save and queue" }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator(".job-banner")).toContainText("Queued · Thesis Gate");
+  await expect(page.locator(".job-banner")).toContainText("Queued: Thesis Gate");
 });
 
 test("restores evaluation progress after reload and reconnects after a status outage", async ({ page }) => {
@@ -577,14 +576,14 @@ test("restores evaluation progress after reload and reconnects after a status ou
     return route.fulfill({ json: partialJob });
   });
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Founder name").fill("Maya Founder");
   await dialog.getByLabel("Company name").fill("Reload Recovery Systems");
   await dialog.getByLabel("Or paste deck text").fill("A synthetic diligence deck for interrupted progress recovery.");
   await dialog.getByRole("checkbox", { name: /I understand this data may be sent/ }).check();
   await dialog.getByRole("button", { name: "Save and queue" }).click();
-  await expect(page.locator(".job-banner")).toContainText("Running · Market Analysis");
+  await expect(page.locator(".job-banner")).toContainText("Running: Market Analysis");
 
   restoreJobList = true;
   const statusOutage = page.waitForResponse((response) =>
@@ -592,23 +591,23 @@ test("restores evaluation progress after reload and reconnects after a status ou
   );
   await page.reload();
   await statusOutage;
-  await expect(page.locator(".job-banner")).toContainText("Running · Market Analysis");
+  await expect(page.locator(".job-banner")).toContainText("Running: Market Analysis");
   await expect(page.locator(".job-banner .job-error")).toContainText("Job status service is temporarily unavailable.");
 
   restorePartialJob = true;
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(page.locator(".job-banner")).toContainText("Partial · Market Analysis");
-  await expect(page.locator(".job-banner .job-stage-list")).toContainText("Thesis Gate · Succeeded");
-  await expect(page.locator(".job-banner .job-stage-list")).toContainText("Entity Resolution · Succeeded");
+  await expect(page.locator(".job-banner")).toContainText("Partial: Market Analysis");
+  await expect(page.locator(".job-banner .job-stage-list")).toContainText("Thesis Gate: Succeeded");
+  await expect(page.locator(".job-banner .job-stage-list")).toContainText("Entity Resolution: Succeeded");
   await expect(page.getByRole("button", { name: "Retry stages" })).toBeVisible();
   await expect(page.locator(".job-banner .job-error")).toHaveCount(0);
 });
 
 test("keeps intake keyboard focus inside the dialog and restores the opener on Escape", async ({ page }) => {
   await openEmptyWorkspace(page);
-  const opener = page.getByRole("button", { name: /Start intake/ });
+  const opener = page.getByRole("button", { name: "Add a company" });
   await opener.click();
-  const dialog = page.getByRole("dialog", { name: "Bring the deck. Keep the context." });
+  const dialog = page.getByRole("dialog", { name: "Add a company" });
   await expect(dialog.getByLabel("Founder name")).toBeFocused();
   await dialog.getByRole("button", { name: "Save and queue" }).focus();
   await page.keyboard.press("Tab");
@@ -623,9 +622,13 @@ test("offers retry when workspace loading fails", async ({ page }) => {
     status: 503, json: { error: "Organization access service unavailable" },
   }));
   await page.goto("/");
-  const error = page.locator(".product-error[role='alert']");
+  const error = page.getByRole("alert").filter({ hasText: "We can’t reach your workspace" });
   await expect(error).toContainText("Organization access service unavailable");
-  await expect(error.getByRole("button", { name: "Retry" })).toBeVisible();
+  await expect(error.getByRole("button", { name: "Sign out" })).toBeVisible();
+  let retried = false;
+  page.on("request", (request) => { if (request.url().includes("/api/organizations")) retried = true; });
+  await error.getByRole("button", { name: "Try again" }).click();
+  await expect.poll(() => retried).toBe(true);
 });
 
 test("offers a public-source retry when paid search has no configured price", async ({ page }) => {
@@ -653,6 +656,7 @@ test("offers a public-source retry when paid search has no configured price", as
   await page.route("**/api/vc/api/v1/jobs/source-job-*/sourcing-preview?organizationId=org-e2e", async (route) => {
     return route.fulfill({ json: { signals: [], preview_id: `preview-${scanNumber}`, errors: {}, usage: {} } });
   });
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   await page.getByRole("textbox", { name: "Sourcing query" }).fill("climate data infrastructure");
   await page.getByRole("button", { name: "Preview sources" }).click();
   await expect(page.getByRole("button", { name: "Run with GitHub, arXiv, and accelerator sources" })).toBeVisible();
@@ -677,6 +681,7 @@ test("keeps successful scan results visible while explaining provider outage and
     signals: [{ signal_id: "signal-1", source: "github", external_id: "repo-1", title: "Atlas Labs repository", source_url: "https://github.com/example/atlas", query: "Atlas", score: 84, observed_at: "2026-11-15T12:00:00Z", summary: "Public repository activity", status: "raw" }],
     preview_id: "preview-partial", errors: { linkedin: "Indexed search provider unavailable" }, usage: { uncertain_outcome: true },
   } }));
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   await page.getByRole("textbox", { name: "Sourcing query" }).fill("Atlas Labs");
   await page.getByRole("button", { name: "Preview sources" }).click();
   await expect(page.getByText("Atlas Labs repository")).toBeVisible();
@@ -693,9 +698,13 @@ test("clears private workspace state when membership is revoked during a source 
     status: 403, json: { detail: "Organization membership has been revoked." },
   }));
 
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   await page.getByRole("textbox", { name: "Sourcing query" }).fill("private company signal");
   await page.getByRole("button", { name: "Preview sources" }).click();
-  await expect(page.getByRole("heading", { name: "Create your venture workspace" })).toBeVisible({ timeout: 7000 });
+  await expect(page.getByRole("heading", { name: "You don’t have access to this workspace" })).toBeVisible({ timeout: 7000 });
+  await expect(page.getByText("private company signal")).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Workspace view" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open my workspaces" })).toBeVisible();
   await expect(page).not.toHaveURL(/organizationId=org-e2e/);
 });
 
@@ -731,6 +740,7 @@ test("promotes an accepted signal using a human-confirmed company name", async (
     evaluations: [], notes: [], decisions: [], tasks: [], ratings: [],
   } }));
 
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   const signalRow = page.locator(".watchlist-row").filter({ hasText: sourceSignal.title });
   await expect(signalRow.getByRole("button", { name: "Promote to diligence" })).toBeVisible();
   await signalRow.getByRole("button", { name: "Promote to diligence" }).click();
@@ -787,6 +797,7 @@ test("recovers from a duplicate promotion by explicitly attaching the signal to 
     evaluations: [], notes: [], decisions: [], tasks: [], ratings: [],
   } }));
 
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   const row = page.locator(".watchlist-row").filter({ hasText: signal.title });
   await row.getByRole("button", { name: "Promote to diligence" }).click();
   const dialog = page.getByRole("dialog", { name: "Promote signal to diligence" });
@@ -801,7 +812,7 @@ test("recovers from a duplicate promotion by explicitly attaching the signal to 
   await expect(dialog.getByLabel("Founder name (optional)")).toHaveValue("Riya Shah");
   await expect(dialog.getByLabel("Research context (optional)")).toHaveValue("Verify whether the prototype has paying customers.");
   await expect(dialog.getByRole("checkbox", { name: /I understand these details may be sent/ })).toBeChecked();
-  await dialog.getByRole("button", { name: "Attach signal to Meridian Bio, Inc." }).click();
+  await dialog.getByRole("button", { name: "Attach to Meridian Bio, Inc." }).click();
 
   await expect(page.getByRole("heading", { name: "Meridian Bio, Inc." })).toBeVisible();
   await expect(page.locator(".job-banner")).toContainText("Queued");
@@ -840,6 +851,7 @@ test("shows likely company matches during signal promotion and honors a distinct
     evaluations: [], notes: [], decisions: [], tasks: [], ratings: [],
   } }));
 
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   const row = page.locator(".watchlist-row").filter({ hasText: signal.title });
   await row.getByRole("button", { name: "Promote to diligence" }).click();
   const dialog = page.getByRole("dialog", { name: "Promote signal to diligence" });
@@ -847,7 +859,7 @@ test("shows likely company matches during signal promotion and honors a distinct
   await dialog.getByRole("checkbox", { name: /I understand these details may be sent/ }).check();
   await dialog.getByRole("button", { name: "Create diligence record" }).click();
   await expect(dialog.getByRole("alert")).toContainText("Some companies have similar names");
-  await expect(dialog.getByText("78% name similarity · suggestion only")).toBeVisible();
+  await expect(dialog.getByText("78% name similarity (suggestion only)")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Create as a separate company" })).toBeVisible();
   await dialog.getByRole("button", { name: "Create as a separate company" }).click();
 
@@ -885,6 +897,7 @@ test("takes a reviewed signal through diligence and an IC record, then limits vi
     return route.fulfill({ json: {} });
   });
   await page.goto("/");
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   const row = page.locator(".watchlist-row").filter({ hasText: signal.title });
   await row.getByRole("button", { name: "Promote to diligence" }).click();
   const promotion = page.getByRole("dialog", { name: "Promote signal to diligence" });
@@ -925,6 +938,7 @@ test("takes a reviewed signal through diligence and an IC record, then limits vi
   await promotion.getByRole("button", { name: "Create diligence record" }).click();
   await expect(page.getByRole("heading", { name: "Meridian Bio, Inc." })).toBeVisible();
   await expect(page.locator(".job-banner")).toContainText("Queued");
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   const icPanel = page.getByRole("region", { name: "Investment committee record" });
   await icPanel.getByLabel("Decision").selectOption("pass");
   await icPanel.getByLabel("Partner rationale").fill("Prototype is clear; no validated customer adoption yet.");
@@ -932,6 +946,7 @@ test("takes a reviewed signal through diligence and an IC record, then limits vi
   await expect(icPanel).toContainText("Prototype is clear; no validated customer adoption yet.");
   await expect(icPanel).toContainText("member-1");
   await expect(icPanel).toContainText("Evaluation evaluati");
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   const packageDownload = page.waitForEvent("download");
   await page.getByRole("button", { name: "Markdown" }).click();
   const downloadedPackage = await packageDownload;
@@ -942,6 +957,7 @@ test("takes a reviewed signal through diligence and an IC record, then limits vi
   await page.reload();
   await page.goto("/?organizationId=org-e2e&company=company-meridian");
   await expect(page.getByRole("heading", { name: "Meridian Bio, Inc." })).toBeVisible();
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   const viewerPanel = page.getByRole("region", { name: "Investment committee record" });
   await expect(viewerPanel).toContainText("Prototype is clear; no validated customer adoption yet.");
   await expect(viewerPanel.getByRole("button", { name: "Record IC decision" })).toHaveCount(0);
@@ -959,6 +975,7 @@ test("preserves signal promotion fields when the API fails", async ({ page }) =>
   await page.route("**/api/vc/api/v1/signals/signal-recovery/promote?organizationId=org-e2e", (route) => route.fulfill({
     status: 503, json: { detail: "Diligence service is temporarily unavailable." },
   }));
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   const row = page.locator(".watchlist-row").filter({ hasText: signal.title });
   await row.getByRole("button", { name: "Promote to diligence" }).click();
   const dialog = page.getByRole("dialog", { name: "Promote signal to diligence" });
@@ -1026,9 +1043,11 @@ test("syncs claim pages with the original PDF and preserves a new-tab recovery p
     return route.fulfill({ json: { download_url: "https://private.example/deck.pdf?signature=short-lived" } });
   });
 
+  await page.reload();
   await page.getByRole("textbox", { name: "Search company names" }).fill("deck");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Deck Evidence Co/ }).click();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await page.getByRole("button", { name: "Open deck page 2" }).click();
   const review = page.getByRole("region", { name: "Deck evidence for deck.pdf" });
   await expect(review.getByRole("button", { name: "Page 2 · OCR" })).toHaveAttribute("aria-current", "page");
@@ -1092,32 +1111,40 @@ test("creates a cited follow-up task for an unverifiable claim and retains the d
   });
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search company names" }).fill("claim");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Claim Review Co/ }).click();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   const action = page.getByRole("button", { name: "Create diligence follow-up" });
   await expect(action).toBeVisible();
   await action.click();
   await expect(page.locator(".claim-card [role=alert]")).toContainText("Task service unavailable.");
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   await expect(page.getByLabel("Task title")).toHaveValue("Review claim: The pilot reached 40 customers.");
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await page.getByRole("button", { name: "Create diligence follow-up" }).click();
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   await expect(page.locator(".company-task-panel")).toContainText("Review claim: The pilot reached 40 customers.");
   role = "viewer";
   await page.reload();
   await page.getByRole("textbox", { name: "Search company names" }).fill("claim");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Claim Review Co/ }).click();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
+  await expect(page.getByText("The pilot reached 40 customers.", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Create diligence follow-up" })).toHaveCount(0);
 });
 
 test("keeps the first research action usable on a narrow mobile viewport", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openEmptyWorkspace(page);
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   await expect(page.getByRole("textbox", { name: "Sourcing query" })).toBeVisible();
   const noHorizontalOverflow = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   expect(noHorizontalOverflow).toBe(true);
 
-  await page.getByRole("button", { name: /Start intake/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Bring the deck. Keep the context." });
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Companies" }).click();
+  await page.getByRole("button", { name: "Add a company" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a company" });
   await expect(dialog.getByLabel("Company name")).toBeVisible();
   const dialogBounds = await dialog.boundingBox();
   expect(dialogBounds).not.toBeNull();
@@ -1128,45 +1155,32 @@ test("keeps the first research action usable on a narrow mobile viewport", async
 test("reflows the administrator workspace chrome at 200 and 400 percent zoom viewports", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 900 });
   await openEmptyWorkspace(page);
-  await expect(page.locator(".workspace-sidebar")).toBeVisible();
+  const sidebar = page.locator(".workspace-sidebar");
+  await expect(sidebar).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
-  await page.setViewportSize({ width: 640, height: 900 });
-  const measurements = await page.locator(".product-topbar").evaluate((header) => {
-    const actions = header.querySelector<HTMLElement>(".product-header-actions");
-    if (!actions) throw new Error("Product header actions are missing");
-    const headerBounds = header.getBoundingClientRect();
-    const actionBounds = actions.getBoundingClientRect();
-    return {
+  for (const viewport of [{ width: 640, height: 900 }, { width: 320, height: 800 }]) {
+    await page.setViewportSize(viewport);
+    await expect(sidebar).toBeVisible();
+    // Every control in the chrome stays inside the viewport, so nothing needs sideways scrolling to reach.
+    const measurements = await sidebar.evaluate((element) => ({
       documentWidth: document.documentElement.scrollWidth,
       viewportWidth: window.innerWidth,
-      actionsClientWidth: actions.clientWidth,
-      actionsScrollWidth: actions.scrollWidth,
-      actionsRight: actionBounds.right,
-      headerRight: headerBounds.right,
-    };
-  });
-  expect(measurements.documentWidth).toBeLessThanOrEqual(measurements.viewportWidth);
-  expect(measurements.actionsScrollWidth).toBeLessThanOrEqual(measurements.actionsClientWidth);
-  expect(measurements.actionsRight).toBeLessThanOrEqual(measurements.headerRight);
-  await expect(page.locator(".product-organization-export > summary")).toBeVisible();
-
-  await page.setViewportSize({ width: 320, height: 800 });
-  const narrowMeasurements = await page.locator(".product-topbar").evaluate((header) => {
-    const actions = header.querySelector<HTMLElement>(".product-header-actions");
-    if (!actions) throw new Error("Product header actions are missing");
-    const headerBounds = header.getBoundingClientRect();
-    const actionBounds = actions.getBoundingClientRect();
-    return {
-      documentWidth: document.documentElement.scrollWidth,
-      viewportWidth: window.innerWidth,
-      actionsRight: actionBounds.right,
-      headerRight: headerBounds.right,
-    };
-  });
-  expect(narrowMeasurements.documentWidth).toBeLessThanOrEqual(narrowMeasurements.viewportWidth);
-  expect(narrowMeasurements.actionsRight).toBeLessThanOrEqual(narrowMeasurements.headerRight);
-  await expect(page.locator(".product-organization-export > summary")).toBeVisible();
+      controls: [...element.querySelectorAll<HTMLElement>("button, a, summary, select")]
+        .map((control) => control.getBoundingClientRect())
+        .filter((bounds) => bounds.width > 0)
+        .map((bounds) => ({ left: bounds.left, right: bounds.right })),
+    }));
+    expect(measurements.documentWidth).toBeLessThanOrEqual(measurements.viewportWidth);
+    expect(measurements.controls.length).toBeGreaterThanOrEqual(5);
+    for (const control of measurements.controls) {
+      expect(control.left).toBeGreaterThanOrEqual(0);
+      expect(control.right).toBeLessThanOrEqual(measurements.viewportWidth);
+    }
+    await openSettings(page, "Export and delete");
+    await expect(page.locator(".product-organization-export")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
 });
 
 test("keeps unusually long company names readable without horizontal scrolling on mobile", async ({ page }) => {
@@ -1191,14 +1205,14 @@ test("keeps unusually long company names readable without horizontal scrolling o
 
 test("shows tenant operations usage beside admin spend and storage controls", async ({ page }) => {
   await openEmptyWorkspace(page);
+  await openSettings(page, "Budget and storage");
   const budget = page.locator(".product-budget");
-  await budget.locator("summary").click();
   const overview = budget.getByRole("region", { name: "Operations overview" });
   await expect(overview).toBeVisible();
   await expect(overview.getByText("2 queued")).toBeVisible();
   await expect(overview.getByText("$4.25 settled")).toBeVisible();
-  await expect(overview.getByText("$0.80 currently reserved · 1 provider decision awaiting review")).toBeVisible();
-  await expect(overview.getByText("1.0 MB committed of 4.0 MB")).toBeVisible();
+  await expect(overview.getByText("$0.80 reserved, 1 provider decision awaiting review")).toBeVisible();
+  await expect(overview.getByText("1.0 MB of 4.0 MB")).toBeVisible();
   await expect(overview.getByText("256 KB reserved")).toBeVisible();
   await expect(overview.getByText("3 failed in 7 days")).toBeVisible();
 });
@@ -1222,12 +1236,12 @@ test("recovers a failed Slack notification after the retry endpoint briefly fail
   });
   await page.reload();
 
+  await openSettings(page, "Slack alerts");
   const alerts = page.locator(".product-slack");
-  await alerts.locator("summary").click();
-  await expect(alerts.getByText("slack_timeout · 2 attempts")).toBeVisible();
+  await expect(alerts.getByText("slack timeout, 2 attempts")).toBeVisible();
   await alerts.getByRole("button", { name: "Retry" }).click();
   await expect(alerts.getByRole("status")).toContainText("Notification service temporarily unavailable.");
-  await expect(alerts.getByText("slack_timeout · 2 attempts")).toBeVisible();
+  await expect(alerts.getByText("slack timeout, 2 attempts")).toBeVisible();
   await alerts.getByRole("button", { name: "Retry" }).click();
   await expect(alerts.getByText("Notification queued for retry.", { exact: true })).toBeVisible();
   await expect(alerts.getByText("1 notification queued or delivering.")).toBeVisible();
@@ -1262,8 +1276,8 @@ test("keeps a successful Slack retry distinct from a failed status refresh", asy
   });
   await page.reload();
 
+  await openSettings(page, "Slack alerts");
   const alerts = page.locator(".product-slack");
-  await alerts.locator("summary").click();
   await alerts.getByRole("button", { name: "Retry" }).click();
   await expect(alerts.locator('[role="status"]').filter({ hasText: "Notification queued for retry." })).toContainText("Delivery status could not be refreshed.");
   await expect(alerts.getByRole("button", { name: "Refresh status" })).toBeVisible();
@@ -1277,8 +1291,8 @@ test("keeps a successful Slack retry distinct from a failed status refresh", asy
 
 test("recovers the operations overview after a temporary metrics outage", async ({ page }) => {
   await openEmptyWorkspace(page);
+  await openSettings(page, "Budget and storage");
   const budget = page.locator(".product-budget");
-  await budget.locator("summary").click();
   let attempt = 0;
   await page.route("**/api/vc/api/v1/operations/overview**", async (route) => {
     attempt += 1;
@@ -1296,7 +1310,7 @@ test("recovers the operations overview after a temporary metrics outage", async 
   await overview.getByRole("button", { name: "Refresh usage" }).click();
   await expect(overview.getByRole("alert")).toContainText("Usage service temporarily unavailable.");
   await overview.getByRole("button", { name: "Retry" }).click();
-  await expect(overview.getByText("0 queued · 0 running")).toBeVisible();
+  await expect(overview.getByText("0 queued, 0 running")).toBeVisible();
 });
 
 test("keeps keyboard focus inside signal promotion and restores its trigger on Escape", async ({ page }) => {
@@ -1307,6 +1321,7 @@ test("keeps keyboard focus inside signal promotion and restores its trigger on E
     reviewed_by: "user:partner-1", reviewed_at: "2026-11-15T13:00:00Z",
   };
   await openEmptyWorkspace(page, [signal]);
+  await page.getByRole("navigation", { name: "Workspace view" }).getByRole("button", { name: "Sourcing" }).click();
   const trigger = page.locator(".watchlist-row").filter({ hasText: signal.title }).getByRole("button", { name: "Promote to diligence" });
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: "Promote signal to diligence" });
@@ -1337,13 +1352,14 @@ test("switches between synchronized company list and sector-stage discovery map"
   await page.route("**/api/vc/api/v1/companies/company-northstar?organizationId=org-e2e", (route) => route.fulfill({ json: {
     company: companies[0], evaluations: [], notes: [], decisions: [], tasks: [], ratings: [],
   } }));
+  await page.reload();
   await page.getByRole("textbox", { name: "Search company names" }).fill("startup");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   const list = page.getByRole("region", { name: "Company search results" });
   await expect(list).toContainText("Northstar Bio");
   await expect(list).toContainText("Fern Robotics");
 
-  await list.getByRole("button", { name: "Map view" }).click();
+  await list.getByRole("button", { name: "By stage" }).click();
   const map = list.getByRole("region", { name: "Company discovery map" });
   await expect(map).toContainText("Series A");
   await expect(map).toContainText("Climate");
@@ -1365,10 +1381,12 @@ test("preserves a targeted Markdown export retry after a temporary failure", asy
     if (exportAttempts === 1) return route.fulfill({ status: 503, json: { detail: "The package service is temporarily unavailable." } });
     return route.fulfill({ status: 200, contentType: "text/markdown", headers: { "content-disposition": 'attachment; filename="export-recovery.md"' }, body: "# Export Recovery Co" });
   });
+  await page.reload();
   await page.getByRole("textbox", { name: "Search company names" }).fill("export");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Export Recovery Co/ }).click();
   await expect(page.getByRole("heading", { name: "Export Recovery Co" })).toBeVisible();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await page.getByRole("button", { name: "Markdown" }).click();
   const error = page.getByRole("alert").filter({ hasText: "temporarily unavailable" });
   await expect(error).toBeVisible();
@@ -1440,8 +1458,7 @@ test("compares selected companies using human ratings and evidence while keeping
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Acme Bio" })).toBeVisible();
   await page.getByRole("button", { name: "Decision Lab", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Stress-test the assumptions" })).toBeVisible();
-  await page.locator(".decision-lab-candidates summary").click();
+  await expect(page.getByRole("heading", { name: "Decision Lab" })).toBeVisible();
   await page.getByRole("button", { name: "Add Acme Bio" }).click();
   await expect(page.getByRole("article", { name: "Acme Bio scenario result" })).toContainText("Team rating");
   await expect(page.getByRole("article", { name: "Acme Bio scenario result" })).toContainText("Recorded partner decision");
@@ -1457,7 +1474,7 @@ test("compares selected companies using human ratings and evidence while keeping
   await expect(ranked.nth(0)).toHaveAttribute("aria-label", "Acme Bio scenario result");
   await page.getByRole("button", { name: "Evidence first" }).click();
   await expect(acmeResult.locator(".decision-result-score > strong")).toHaveText("62");
-  await expect(acmeResult.locator(".decision-result-score > small")).toHaveText("27 + 35 weighted points");
+  await expect(acmeResult.locator(".decision-result-score > small")).toHaveText("27 + 35 pts");
   await expect(ranked.nth(0)).toHaveAttribute("aria-label", "Orbit Labs scenario result");
   await page.getByLabel("Scenario name").fill("Evidence first · Q4");
   await page.getByRole("button", { name: /Save shared/ }).click();
@@ -1482,9 +1499,9 @@ test("compares selected companies using human ratings and evidence while keeping
   await page.getByRole("button", { name: "Add Pioneer Systems" }).click();
   await expect(page.getByRole("article", { name: "Pioneer Systems not enough data" })).toContainText("Needs a completed evaluation with at least one claim, plus at least one team rating.");
   await page.screenshot({ path: "test-results/decision-lab.png", fullPage: true });
-  await page.getByRole("button", { name: "Discovery" }).click();
+  await page.getByRole("button", { name: "Companies", exact: true }).click();
   await page.goBack();
-  await expect(page.getByRole("button", { name: "Decision Lab", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "Decision Lab", exact: true })).toHaveAttribute("aria-current", "page");
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)).toBe(false);
 });

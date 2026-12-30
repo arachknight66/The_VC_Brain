@@ -1,9 +1,5 @@
 .artifactReview {
-  margin: 14px 0;
-  padding: 14px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--surface-subtle);
+  margin: var(--space-6) 0;
 }
 
 .artifactHeader {
@@ -28,8 +24,8 @@
 }
 
 .artifactHeading small {
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
 .artifactActions {
@@ -65,18 +61,17 @@
 .pageButton {
   padding: 7px 9px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 6px;
   background: transparent;
-  color: var(--muted);
+  color: var(--color-text-secondary);
   text-align: left;
   cursor: pointer;
 }
 
 .pageButton[aria-current="page"] {
-  border-color: var(--line);
-  background: var(--surface);
-  color: var(--ink);
-  box-shadow: inset 3px 0 var(--accent);
+  border-color: var(--color-border-subtle);
+  background: var(--color-surface-raised);
+  color: var(--color-text-primary);
 }
 
 .pagePanes {
@@ -90,11 +85,11 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
-  min-height: 360px;
+  min-height: 240px;
   overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
 }
 
 .originalPane > header {
@@ -103,11 +98,11 @@
   justify-content: space-between;
   gap: 8px;
   padding: 9px 11px;
-  border-bottom: 1px solid var(--line);
-  font-size: 11px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: 13px;
 }
 
-.originalPane > header a { color: var(--muted); }
+.originalPane > header a { color: var(--color-text-secondary); }
 
 .originalPane iframe {
   display: block;
@@ -115,7 +110,7 @@
   min-height: 320px;
   flex: 1;
   border: 0;
-  background: var(--surface-subtle);
+  background: var(--color-surface-subtle);
 }
 
 .previewEmpty {
@@ -131,22 +126,22 @@
 .previewEmpty p {
   max-width: 300px;
   margin: 0;
-  color: var(--muted);
-  font-size: 12px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
   line-height: 1.5;
 }
 
 .extractedPane {
   min-width: 0;
   padding: 12px;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  background: var(--surface);
+  border: 1px solid var(--color-border-subtle);
+  border-radius: 6px;
+  background: var(--color-surface-raised);
 }
 
 .extractedPane > span {
-  color: var(--muted);
-  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
 }
 
 .extractedPane pre {
@@ -155,11 +150,11 @@
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--ink);
-  font: 12px/1.6 var(--font-geist-sans), sans-serif;
+  color: var(--color-text-primary);
+  font: 14px/1.6 var(--font-sans), sans-serif;
 }
 
-.artifactEmpty { color: var(--muted); }
+.artifactEmpty { color: var(--color-text-secondary); }
 
 @media (max-width: 640px) {
   .artifactHeader { align-items: flex-start; flex-direction: column; }

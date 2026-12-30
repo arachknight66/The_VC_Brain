@@ -70,10 +70,12 @@ async function mockWorkspace(page: Page, options?: { pending?: boolean; searchRe
 test("confirms exact organization name, enters recovery mode, and restores after a retryable failure", async ({ page }) => {
   const { deletions } = await mockWorkspace(page);
   await page.goto("/?organizationId=org-delete");
-  await expect(page.getByRole("heading", { name: "Opportunity field" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Companies", level: 1 })).toBeVisible();
+
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("button", { name: "Export and delete" }).click();
 
   const lifecycle = page.locator(".product-organization-lifecycle");
-  await lifecycle.getByText("Organization lifecycle").click();
   const confirmation = lifecycle.getByLabel(/Type Orbit Ventures to schedule deletion/);
   const deleteButton = lifecycle.getByRole("button", { name: "Schedule deletion" });
   await expect(deleteButton).toBeDisabled();
@@ -84,7 +86,7 @@ test("confirms exact organization name, enters recovery mode, and restores after
   await deleteButton.click();
 
   expect(deletions).toEqual([{ confirmation: organization.name, method: "DELETE", contentType: "application/json" }]);
-  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion" })).toBeVisible();
   await expect(page.getByText("Permanent deletion is scheduled for")).toBeVisible();
   const cleanup = page.locator(".organization-purge-status");
   await expect(cleanup).toContainText("Last cleanup attempt needs a retry");
@@ -97,19 +99,20 @@ test("confirms exact organization name, enters recovery mode, and restores after
 
   await page.getByRole("button", { name: "Restore organization" }).click();
   await expect(page.locator(".product-deletion-state p.invite-popover-error")).toContainText("Restore service is temporarily unavailable.");
-  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion." })).toBeVisible();
-  await expect(page.getByText("Orbit Ventures · private research")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace view" })).toHaveCount(0);
 
   await page.getByRole("button", { name: "Restore organization" }).click();
-  await expect(page.getByRole("heading", { name: "Opportunity field" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion." })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace view" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion" })).toHaveCount(0);
 });
 
 test("keeps the selected organization and recovery screen when an API request returns deletion-pending 423", async ({ page }) => {
   await mockWorkspace(page, { pending: true, searchReturns423: true });
   await page.goto("/?organizationId=org-delete");
-  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion." })).toBeVisible();
-  await expect(page.getByText("Orbit Ventures · private research")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Orbit Ventures is scheduled for deletion" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace view" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Restore organization" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Add a company" })).toHaveCount(0);
   await expect(page).toHaveURL(/organizationId=org-delete/);

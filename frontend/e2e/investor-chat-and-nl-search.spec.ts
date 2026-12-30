@@ -61,13 +61,13 @@ test("members can run natural-language search and use grounded Investor Chat; vi
   });
 
   await page.goto("/");
-  await page.getByText("Natural-language filter search").click();
+  await page.getByRole("tab", { name: "Ask in words" }).click();
   await page.getByLabel("Natural-language company query").fill("Berlin AI seed startups in diligence");
-  await page.getByRole("button", { name: "Run query" }).click();
+  await page.getByRole("button", { name: "Search", exact: true }).click();
   await expect(page.getByText("Sector: AI")).toBeVisible();
-  await expect(page.getByText("Geo: Berlin")).toBeVisible();
+  await expect(page.getByText("Location: Berlin")).toBeVisible();
 
-  await page.getByRole("button", { name: "Open dossier" }).click();
+  await page.getByRole("button", { name: "Open", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Investor Chat/ })).toBeVisible();
   await page.getByLabel(/Ask a grounded question about Signal Works/).fill("What is their ARR?");
   await page.getByLabel(/stored dossier excerpts and this question may be sent/).check();
