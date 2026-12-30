@@ -377,6 +377,8 @@ def test_every_versioned_route_is_classified_as_reader_writer_admin_or_invitatio
                 elif function.name in {
                     "create_organization",
                     "register_email_account",
+                    "confirm_registration",
+                    "resolve_oauth_identity",
                     "login_email_account",
                     "request_magic_link",
                     "verify_magic_link",

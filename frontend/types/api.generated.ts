@@ -104,6 +104,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/oauth/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve Oauth Identity
+         * @description Map a provider's immutable subject to an account, or ask for email confirmation.
+         *
+         *     The email in a Microsoft token can be set by any tenant's administrator, so it
+         *     only says where to send the confirmation. It never selects an account by itself.
+         */
+        post: operations["resolve_oauth_identity_api_v1_auth_oauth_resolve_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/register": {
         parameters: {
             query?: never;
@@ -115,9 +138,31 @@ export interface paths {
         put?: never;
         /**
          * Register Email Account
-         * @description Register a new email + password account using scrypt password hashing.
+         * @description Start registration. The password takes effect only after email confirmation.
+         *
+         *     The response is the same whether or not the address already has an account.
          */
         post: operations["register_email_account_api_v1_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/register/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm Registration
+         * @description Consume a confirmation link and apply the pending request if the browser matches.
+         */
+        post: operations["confirm_registration_api_v1_auth_register_confirm_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1274,7 +1319,10 @@ export interface components {
             confirmed_distinct_company: boolean;
             /** External Processing Acknowledged */
             external_processing_acknowledged: boolean;
-            /** File */
+            /**
+             * File
+             * Format: binary
+             */
             file: string;
             /** Founder Name */
             founder_name: string;
@@ -1533,6 +1581,28 @@ export interface components {
              */
             decision: "accepted" | "dismissed";
         };
+        /**
+         * OAuthResolveRequest
+         * @description A verified ID token's immutable subject, plus its unproven email claim.
+         */
+        OAuthResolveRequest: {
+            /** Display Name */
+            display_name: string;
+            /** Email */
+            email: string;
+            /**
+             * Provider
+             * @constant
+             */
+            provider: "microsoft";
+            /** Provider Subject */
+            provider_subject: string;
+            /**
+             * Return To
+             * @default /
+             */
+            return_to: string;
+        };
         /** OrganizationBudgetUpdate */
         OrganizationBudgetUpdate: {
             /** Daily Limit Usd */
@@ -1572,6 +1642,13 @@ export interface components {
         OrganizationDeletionConfirmation: {
             /** Confirmation */
             confirmation: string;
+        };
+        /** RegistrationConfirmRequest */
+        RegistrationConfirmRequest: {
+            /** Binding */
+            binding?: string | null;
+            /** Token */
+            token: string;
         };
         /** SavedSearchCreate */
         SavedSearchCreate: {
@@ -1950,6 +2027,41 @@ export interface operations {
             };
         };
     };
+    resolve_oauth_identity_api_v1_auth_oauth_resolve_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     register_email_account_api_v1_auth_register_post: {
         parameters: {
             query?: never;
@@ -1964,7 +2076,42 @@ export interface operations {
         };
         responses: {
             /** @description Successful Response */
-            201: {
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_registration_api_v1_auth_register_confirm_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -20,7 +20,7 @@ function resolveMode(raw?: string): AuthMode {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ mode?: string; plan?: string; auth_error?: string }>;
+  searchParams?: Promise<{ mode?: string; plan?: string; auth_error?: string; notice?: string }>;
 }) {
   const user = await getAppUser();
   if (user) {
@@ -70,6 +70,11 @@ export default async function LoginPage({
             microsoftEnabled={microsoftOAuthConfigured()}
             initialMode={initialMode}
             authError={authError}
+            initialStatus={
+              params.notice === "confirm_email"
+                ? "Check your Microsoft account's inbox and open the confirmation link in this browser (valid for 15 minutes). You only do this once."
+                : undefined
+            }
           />
         </main>
 

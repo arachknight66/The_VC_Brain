@@ -516,6 +516,21 @@ class MagicLinkVerifyRequest(BaseModel):
     token: str = Field(min_length=16, max_length=256)
 
 
+class RegistrationConfirmRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    token: str = Field(min_length=16, max_length=256)
+    binding: str | None = Field(default=None, max_length=256)
+
+
+class OAuthResolveRequest(MagicLinkRequest):
+    """A verified ID token's immutable subject, plus its unproven email claim."""
+
+    provider: Literal["microsoft"]
+    provider_subject: str = Field(min_length=8, max_length=200)
+    display_name: str = Field(min_length=1, max_length=320)
+
+
 class SubscriptionUpgradeRequestCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

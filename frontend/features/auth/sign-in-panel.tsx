@@ -14,6 +14,7 @@ export function SignInPanel({
   microsoftEnabled,
   initialMode = "magic",
   authError,
+  initialStatus,
   bare = false,
 }: {
   googleHref: string;
@@ -21,6 +22,7 @@ export function SignInPanel({
   microsoftEnabled: boolean;
   initialMode?: AuthMode;
   authError?: string;
+  initialStatus?: string;
   bare?: boolean;
 }) {
   const router = useRouter();
@@ -30,7 +32,7 @@ export function SignInPanel({
   const [displayName, setDisplayName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(authError ?? "");
-  const [status, setStatus] = useState("");
+  const [status, setStatus] = useState(initialStatus ?? "");
   const [previewUrl, setPreviewUrl] = useState("");
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -53,7 +55,7 @@ export function SignInPanel({
         };
         if (!res.ok) throw new Error(data.error || "Could not send sign-in link");
         if (data.delivery_mode === "unconfigured") {
-          setError("Email delivery is not configured yet. Use Google, Microsoft, or email with a password.");
+          setError("Email delivery is not configured yet. Use Google to sign in for now.");
         } else {
           setStatus("Check your inbox for a one-time sign-in link (valid for 15 minutes).");
           if (data.preview_url) setPreviewUrl(data.preview_url);
@@ -68,8 +70,21 @@ export function SignInPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        status?: string;
+        preview_url?: string;
+      };
       if (!res.ok) throw new Error(data.error || "Authentication failed");
+      if (mode === "signup") {
+        if (data.status === "unconfigured") {
+          setError("Email delivery is not configured yet, so accounts cannot be confirmed. Use Google to sign up for now.");
+        } else {
+          setStatus("Check your inbox and open the confirmation link in this browser (valid for 15 minutes).");
+          if (data.preview_url) setPreviewUrl(data.preview_url);
+        }
+        return;
+      }
       router.refresh();
       router.push("/");
     } catch (reason) {

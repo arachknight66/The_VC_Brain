@@ -62,6 +62,23 @@ export function setAppSessionCookie(
   jar.set(APP_SESSION_COOKIE, sessionToken, authCookieOptions(request, GOOGLE_SESSION_TTL_SECONDS));
 }
 
+// Proves that the browser opening an emailed confirmation link is the one that asked for it.
+export const REGISTRATION_BINDING_COOKIE = "vc_brain_registration";
+const REGISTRATION_BINDING_TTL_SECONDS = 15 * 60;
+
+export function setRegistrationBinding(
+  jar: Awaited<ReturnType<typeof cookies>>,
+  request: Request,
+  binding: unknown,
+) {
+  if (typeof binding !== "string" || !binding) return;
+  jar.set(REGISTRATION_BINDING_COOKIE, binding, authCookieOptions(request, REGISTRATION_BINDING_TTL_SECONDS));
+}
+
+export function clearRegistrationBinding(jar: Awaited<ReturnType<typeof cookies>>, request: Request) {
+  jar.set(REGISTRATION_BINDING_COOKIE, "", authCookieOptions(request, 0));
+}
+
 export async function callBackendAuth(
   endpoint: string,
   body: Record<string, unknown>,

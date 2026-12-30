@@ -109,6 +109,35 @@ test("anonymous landing page renders interactive dossier preview, workflow, plan
   await context.close();
 });
 
+test("email sign-up asks for confirmation instead of opening a workspace", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" } });
+  const page = await context.newPage();
+  let delivery = "email";
+  await page.route("**/api/auth/email/register", (route) =>
+    route.fulfill({
+      status: 202,
+      json: {
+        status: delivery === "email" ? "confirmation_required" : "unconfigured",
+        delivery_mode: delivery,
+        expires_in_minutes: 15,
+      },
+    }),
+  );
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await page.getByLabel("Full name").fill("Ada Partner");
+  await page.getByLabel("Work email").fill("ada@fund.vc");
+  await page.getByLabel("Password").fill("Correct-Horse-2026");
+  await page.getByRole("button", { name: "Create email account" }).click();
+  await expect(page.getByText(/open the confirmation link in this browser/)).toBeVisible();
+  await expect(page).toHaveURL(/\/login$/);
+
+  delivery = "unconfigured";
+  await page.getByRole("button", { name: "Create email account" }).click();
+  await expect(page.getByText(/Email delivery is not configured yet/)).toBeVisible();
+  await context.close();
+});
+
 test("multi-step onboarding supports thesis setup, teammate invites, and workspace launch", async ({ page }) => {
   await page.route("**/api/organizations**", async (route) => {
     if (route.request().method() === "POST") {

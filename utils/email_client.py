@@ -24,6 +24,33 @@ class EmailDeliveryResult:
 
 
 def send_magic_link_email(*, to_email: str, sign_in_url: str) -> EmailDeliveryResult:
+    return _send_link(
+        to_email=to_email,
+        url=sign_in_url,
+        subject="Sign in to The VC Brain",
+        text=(
+            "Use this one-time link to sign in to The VC Brain. "
+            f"It expires in 15 minutes:\n\n{sign_in_url}\n\n"
+            "If you did not request this link, you can safely ignore this email."
+        ),
+    )
+
+
+def send_registration_email(*, to_email: str, confirm_url: str) -> EmailDeliveryResult:
+    return _send_link(
+        to_email=to_email,
+        url=confirm_url,
+        subject="Confirm your email for The VC Brain",
+        text=(
+            "Confirm this email address to finish setting up your sign-in to The VC Brain. "
+            "Open the link in the same browser you started in. "
+            f"It expires in 15 minutes:\n\n{confirm_url}\n\n"
+            "If you did not start this, ignore this email. Nothing on your account has changed."
+        ),
+    )
+
+
+def _send_link(*, to_email: str, url: str, subject: str, text: str) -> EmailDeliveryResult:
     api_key = os.getenv("RESEND_API_KEY", "").strip()
     sender = os.getenv("VC_BRAIN_EMAIL_FROM", "").strip()
     if api_key and sender:
@@ -36,12 +63,8 @@ def send_magic_link_email(*, to_email: str, sign_in_url: str) -> EmailDeliveryRe
             json={
                 "from": sender,
                 "to": [to_email],
-                "subject": "Sign in to The VC Brain",
-                "text": (
-                    "Use this one-time link to sign in to The VC Brain. "
-                    f"It expires in 15 minutes:\n\n{sign_in_url}\n\n"
-                    "If you did not request this link, you can safely ignore this email."
-                ),
+                "subject": subject,
+                "text": text,
             },
             timeout=10.0,
         )
@@ -53,5 +76,5 @@ def send_magic_link_email(*, to_email: str, sign_in_url: str) -> EmailDeliveryRe
         logger.warning("Transactional email provider is not configured in production")
         return EmailDeliveryResult(delivered=False, delivery_mode="unconfigured")
 
-    logger.info("Magic link generated in local development mode for %s", to_email)
-    return EmailDeliveryResult(delivered=True, delivery_mode="dev_preview", preview_url=sign_in_url)
+    logger.info("Sign-in link generated in local development mode for %s", to_email)
+    return EmailDeliveryResult(delivered=True, delivery_mode="dev_preview", preview_url=url)

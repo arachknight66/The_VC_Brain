@@ -8,6 +8,12 @@ import re
 from pathlib import Path
 
 
+# 0035 defines a SQL function that names a column 0039 later corrects. PostgreSQL
+# rejects that body on an empty database, so its check is deferred for this one file.
+# The file itself stays unedited because existing databases have recorded its hash.
+DEFERRED_FUNCTION_BODY_CHECKS = {"0035_auth_identities_and_onboarding.sql"}
+
+
 def main() -> None:
     database_url = os.getenv("VC_BRAIN_MIGRATION_DATABASE_URL", "").strip()
     if not database_url:
@@ -102,7 +108,10 @@ def main() -> None:
             print(f"Applying {migration.name}")
             statements = re.sub(r"(?im)^\s*(BEGIN|COMMIT)\s*;\s*$", "", source)
             with connection.transaction():
+                if migration.name in DEFERRED_FUNCTION_BODY_CHECKS:
+                    connection.execute("SET LOCAL check_function_bodies = off")
                 connection.execute(statements, prepare=False)
+                connection.execute("SET LOCAL check_function_bodies = on")
                 connection.execute(
                     "INSERT INTO vc_schema_migrations (version, sha256) VALUES (%s, %s)",
                     (migration.name, digest),
@@ -250,10 +259,12 @@ def main() -> None:
             )
         )
         for fn_signature in (
-            "vc_upsert_auth_user(text, text, text, boolean)",
             "vc_lookup_user_credential(text)",
             "vc_create_auth_email_token(text, text, text, text, timestamptz)",
             "vc_consume_auth_email_token(text, text)",
+            "vc_create_registration_token(text, text, text, text, text, text, text, text, timestamptz)",
+            "vc_consume_registration_token(text, text)",
+            "vc_lookup_oauth_identity(text, text)",
             "vc_create_self_serve_organization(text, text, text, text, text, text, text, integer)",
             "vc_list_worker_candidate_organizations(integer)",
             "vc_apply_subscription_billing_event(text, text, text, text, text, text, text, text)",

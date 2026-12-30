@@ -1,6 +1,7 @@
 """Tests for Phase 2 multi-provider auth, self-serve org onboarding, and dynamic worker discovery."""
 from __future__ import annotations
 
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -84,53 +85,52 @@ def _auth_request(email: str = "founder@fund.vc"):
     )
 
 
-def test_email_register_and_login_flow(monkeypatch):
-    stored_hash = hash_password("StrongPass2026!")
-    register_cursor = _FakeCursor([
-        None,
-        ("user:ada@fund.vc", "ada@fund.vc", "Ada Partner", None),
-    ])
-    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(register_cursor))
-    registered = v1.register_email_account(
+def test_email_register_waits_for_confirmation(monkeypatch):
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("NODE_ENV", "development")
+    cursor = _FakeCursor([])
+    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(cursor))
+    started = v1.register_email_account(
         EmailRegisterRequest(email="Ada@Fund.VC", password="StrongPass2026!", display_name="Ada Partner"),
         _auth_request("ada@fund.vc"),
     )
-    assert registered["user"]["email"] == "ada@fund.vc"
-    assert registered["user"]["provider"] == "email"
+    assert started["status"] == "confirmation_required"
+    assert "user" not in started
+    # The browser secret must never travel in the emailed link.
+    assert started["binding"] not in started["preview_url"]
+    params = cursor.executed[0][1]
+    assert params[1] == "ada@fund.vc"
+    assert "StrongPass2026!" not in params
 
-    login_cursor = _FakeCursor([
-        ("user:ada@fund.vc", "ada@fund.vc", "Ada Partner", stored_hash),
-    ])
-    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(login_cursor))
-    logged_in = v1.login_email_account(
-        EmailLoginRequest(email="ada@fund.vc", password="StrongPass2026!"),
+
+def test_registration_is_refused_without_leaking_a_link_when_email_is_unconfigured(monkeypatch):
+    monkeypatch.delenv("RESEND_API_KEY", raising=False)
+    monkeypatch.setenv("NODE_ENV", "production")
+    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(_FakeCursor([])))
+    started = v1.register_email_account(
+        EmailRegisterRequest(email="ada@fund.vc", password="StrongPass2026!", display_name="Ada Partner"),
         _auth_request("ada@fund.vc"),
     )
-    assert logged_in["user"]["user_id"] == "user:ada@fund.vc"
+    assert started["status"] == "unconfigured"
+    assert "preview_url" not in started
 
-    bad_cursor = _FakeCursor([
-        ("user:ada@fund.vc", "ada@fund.vc", "Ada Partner", stored_hash),
-    ])
-    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(bad_cursor))
-    with pytest.raises(HTTPException) as err:
-        v1.login_email_account(
-            EmailLoginRequest(email="ada@fund.vc", password="WrongPassword!"),
-            _auth_request("ada@fund.vc"),
+
+def test_email_login_requires_correct_password_and_verified_email(monkeypatch):
+    stored_hash = hash_password("StrongPass2026!")
+    verified_at = datetime(2026, 12, 3, tzinfo=timezone.utc)
+
+    def login(password, email_verified_at):
+        cursor = _FakeCursor([("user:ada@fund.vc", "ada@fund.vc", "Ada Partner", stored_hash, email_verified_at)])
+        monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(cursor))
+        return v1.login_email_account(
+            EmailLoginRequest(email="ada@fund.vc", password=password), _auth_request("ada@fund.vc"),
         )
-    assert err.value.status_code == 401
 
-
-def test_email_register_rejects_duplicate_credentialed_account(monkeypatch):
-    cursor = _FakeCursor([
-        ("user:ada@fund.vc", "ada@fund.vc", "Ada Partner", "scrypt$16384$8$1$salt$hash"),
-    ])
-    monkeypatch.setattr(v1, "tenant_connection", lambda *_args, **_kwargs: _FakeConnection(cursor))
-    with pytest.raises(HTTPException) as err:
-        v1.register_email_account(
-            EmailRegisterRequest(email="ada@fund.vc", password="StrongPass2026!", display_name="Ada Partner"),
-            _auth_request("ada@fund.vc"),
-        )
-    assert err.value.status_code == 409
+    assert login("StrongPass2026!", verified_at)["user"]["user_id"] == "user:ada@fund.vc"
+    for password, email_verified_at in (("WrongPassword!", verified_at), ("StrongPass2026!", None)):
+        with pytest.raises(HTTPException) as err:
+            login(password, email_verified_at)
+        assert err.value.status_code == 401
 
 
 def test_magic_link_request_and_verify(monkeypatch):

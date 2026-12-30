@@ -108,6 +108,15 @@ TENANT_TABLES = {
     "vc_memo_revisions", "vc_organization_exports", "vc_search_embeddings", "vc_company_aliases",
     "vc_decision_scenarios", "vc_semantic_embedding_reservations",
     "vc_tracked_metrics", "vc_metric_observations",
+    "vc_organization_subscriptions", "vc_subscription_upgrade_requests",
+    "vc_company_chat_messages", "vc_organization_sso_configs",
+    "vc_metric_extraction_suggestions",
+}
+
+# Reachable only through SECURITY DEFINER functions; the runtime role has no grants.
+PROTECTED_TABLES = {
+    "vc_user_credentials", "vc_user_oauth_identities", "vc_auth_email_tokens",
+    "vc_billing_webhook_events",
 }
 
 ORG_SCOPED_TABLES = TENANT_TABLES - {
@@ -237,6 +246,34 @@ def seed_tenant(owner, suffix: str) -> None:
         """INSERT INTO vc_evidence(id,organization_id,evaluation_id,source_category,source_name,excerpt,provenance)
            VALUES (%s,%s,%s,'smoke','fixture','evidence excerpt','retrieved_observation')""",
         (evidence, org, evaluation),
+    )
+    owner.execute(
+        """INSERT INTO vc_organization_subscriptions(
+             organization_id,plan_code,seat_limit,monthly_ai_cap_usd,daily_ai_cap_usd,storage_cap_bytes)
+           VALUES (%s,'free',1,2,1,26214400)""",
+        (org,),
+    )
+    owner.execute(
+        """INSERT INTO vc_subscription_upgrade_requests(
+             id,organization_id,current_plan_code,requested_plan_code,requested_by)
+           VALUES (%s,%s,'free','team',%s)""",
+        (f"smoke-upgrade-{suffix}", org, user),
+    )
+    owner.execute(
+        """INSERT INTO vc_company_chat_messages(id,organization_id,company_id,role,author_user_id,content)
+           VALUES (%s,%s,%s,'user',%s,'Private question')""",
+        (f"smoke-chat-{suffix}", org, company, user),
+    )
+    owner.execute(
+        """INSERT INTO vc_organization_sso_configs(organization_id,protocol,issuer_url,client_id,updated_by)
+           VALUES (%s,'oidc','https://idp.example.invalid','client',%s)""",
+        (org, user),
+    )
+    owner.execute(
+        """INSERT INTO vc_metric_extraction_suggestions(
+             id,organization_id,company_id,evidence_id,metric_name,unit,extracted_value,supporting_excerpt,created_by)
+           VALUES (%s,%s,%s,%s,'ARR','USD',1,'evidence excerpt',%s)""",
+        (f"smoke-suggestion-{suffix}", org, company, evidence, user),
     )
     metric = f"smoke-metric-{suffix}"
     owner.execute(
@@ -387,7 +424,8 @@ def main() -> None:
             """SELECT tablename FROM pg_tables
                WHERE schemaname = 'public' AND tablename LIKE 'vc_%'
                  AND tablename NOT IN ('vc_schema_migrations', 'vc_platform_budget',
-                                       'vc_platform_usage_reservations')
+                                       'vc_platform_usage_reservations',
+                                       'vc_subscription_plans')
                EXCEPT
                SELECT relname FROM pg_class
                WHERE relnamespace = 'public'::regnamespace
@@ -399,14 +437,21 @@ def main() -> None:
             row[0] for row in owner.execute(
                 """SELECT tablename FROM pg_tables WHERE schemaname='public'
                    AND tablename LIKE 'vc_%' AND tablename NOT IN
-                     ('vc_schema_migrations','vc_platform_budget','vc_platform_usage_reservations')"""
+                     ('vc_schema_migrations','vc_platform_budget','vc_platform_usage_reservations',
+                      'vc_subscription_plans')"""
             ).fetchall()
         }
-        if actual_tenant_tables != TENANT_TABLES:
+        reviewed_tables = TENANT_TABLES | PROTECTED_TABLES
+        if actual_tenant_tables != reviewed_tables:
             raise AssertionError(
-                f"Tenant table inventory changed: missing={sorted(TENANT_TABLES - actual_tenant_tables)}, "
-                f"unreviewed={sorted(actual_tenant_tables - TENANT_TABLES)}"
+                f"Tenant table inventory changed: missing={sorted(reviewed_tables - actual_tenant_tables)}, "
+                f"unreviewed={sorted(actual_tenant_tables - reviewed_tables)}"
             )
+        for table in sorted(PROTECTED_TABLES):
+            if owner.execute(
+                "SELECT has_table_privilege('vc_runtime', %s, 'SELECT,INSERT,UPDATE,DELETE')", (table,)
+            ).fetchone()[0]:
+                raise AssertionError(f"Runtime role has direct access to protected table {table}")
         owner.execute("""INSERT INTO vc_organizations(id,name) VALUES
                          ('smoke-org-a','Smoke A'), ('smoke-org-b','Smoke B'),
                          ('smoke-org-c','Smoke C'), ('smoke-org-d','Smoke D')""")
