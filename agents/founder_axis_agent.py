@@ -6,14 +6,17 @@ reasoning chain (build.md Section 5.5).
 """
 from __future__ import annotations
 
-from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
+from agents.base import DISPUTED_FIGURES_NOTICE, UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
 from agents.contracts import FounderAxisAssessmentResponse
+from agents.deck_reading import conflicts_for_prompt
 from memory.models import FounderRecord
 from utils.openai_client import chat_structured
 
 SYSTEM_PROMPT = f"""You are a highly analytical, skeptical venture capital analyst assessing ONLY the founder/team's strength as operators and builders. Do not let a good market or a clever product idea inflate this score.
 
 {UNTRUSTED_DATA_NOTICE}
+
+{DISPUTED_FIGURES_NOTICE}
 
 Evaluate the founder and team using the following rubric:
 1. Technical vs. Commercial Balance: Does the team possess the skills to both build the product and acquire customers? Are they builders or just coordinators?
@@ -73,6 +76,9 @@ GitHub handle: {sanitize_untrusted_text(str(raw.get('github_handle')), 200)}
 LinkedIn: {sanitize_untrusted_text(str(raw.get('linkedin_url')), 300)}
 Has raised outside funding before: {raw.get('has_funding_history')}
 Has accelerator history: {raw.get('has_accelerator_history')}
+
+Deck contradictions:
+{conflicts_for_prompt(record)}
 
 Deck text:
 {sanitize_untrusted_text(raw.get('deck_text'))}

@@ -35,7 +35,7 @@ HEARTBEAT_SECONDS = 15
 # The order in which stages run. It breaks ties between snapshots without a time.
 _STAGE_ORDER = (
     "thesis_gate", "entity_resolution", "visual_analysis", "linkedin", "cold_start",
-    "founder_axis", "market_axis", "idea_vs_market", "build_evidence",
+    "deck_reading", "founder_axis", "market_axis", "idea_vs_market", "build_evidence",
     "trust_score", "adversarial", "composite_score", "memo",
 )
 _STAGE_TIMING_KEY = {
@@ -43,6 +43,7 @@ _STAGE_TIMING_KEY = {
     "entity_resolution": "entity_resolution",
     "linkedin": "linkedin_evidence",
     "cold_start": "cold_start",
+    "deck_reading": "deck_reading",
     "founder_axis": "founder_axis",
     "market_axis": "market_axis",
     "idea_vs_market": "idea_vs_market",

@@ -8,6 +8,7 @@ from agents import (
     adversarial_agent,
     build_evidence_agent,
     cold_start_agent,
+    deck_reading,
     entity_resolution_agent,
     founder_axis_agent,
     idea_vs_market_agent,
@@ -75,6 +76,10 @@ def run_pipeline(
             provider_status = record.agent_statuses.get(status_keys.get(stage_key, ""))
             if provider_status in {"partial", "unavailable"}:
                 stage_status = "partial"
+            # Without a model answer only lines with the same label were compared. The memo
+            # says so, and the run goes on.
+            if stage_key == "deck_reading" and record.deck_reading.get("status") == "unavailable":
+                stage_status = "partial"
             axis_key = axis_keys.get(stage_key)
             if axis_key and (record.axis_scores.get(axis_key) is None or record.axis_scores[axis_key].status != "available"):
                 stage_status = "partial"
@@ -100,6 +105,7 @@ def run_pipeline(
         run_stage("linkedin", linkedin_agent)
 
         run_stage("cold_start", cold_start_agent)
+        run_stage("deck_reading", deck_reading)
         run_stage("founder_axis", founder_axis_agent)
         run_stage("market_axis", market_axis_agent)
         run_stage("idea_vs_market", idea_vs_market_agent)

@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
-PROMPT_VERSION = "vcbrain-prompt-set-v3"
+PROMPT_VERSION = "vcbrain-prompt-set-v4"
 
 
 class StrictResponse(BaseModel):

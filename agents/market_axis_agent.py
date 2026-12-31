@@ -6,8 +6,9 @@ grounded in retrieved evidence rather than pure LLM prior knowledge
 """
 from __future__ import annotations
 
-from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
+from agents.base import DISPUTED_FIGURES_NOTICE, UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
 from agents.contracts import MarketAxisAssessmentResponse
+from agents.deck_reading import conflicts_for_prompt
 from memory.models import FounderRecord
 from utils.openai_client import chat_structured
 from utils.tavily_client import search_with_status
@@ -15,6 +16,8 @@ from utils.tavily_client import search_with_status
 SYSTEM_PROMPT = f"""You are a highly analytical, skeptical venture capital analyst assessing ONLY the attractiveness of the target market. Do not let a strong founder or a clever product angle inflate this score; judge only the market opportunity.
 
 {UNTRUSTED_DATA_NOTICE}
+
+{DISPUTED_FIGURES_NOTICE}
 
 Evaluate the target market using the following rubric:
 1. Market Scale & Growth Potential (TAM / SAM / SOM): What is the estimated Total Addressable Market and SAM? What is the growth rate (CAGR)? Is the market large enough to support a venture-scale (billion-dollar) exit?
@@ -89,6 +92,9 @@ Company: {sanitize_untrusted_text(record.company_name, 200)}
 Sector: {sanitize_untrusted_text(str(sector), 200)}
 Stage: {sanitize_untrusted_text(str(record.raw_inputs.get('stage')), 100)}
 Geography: {sanitize_untrusted_text(str(record.raw_inputs.get('geography')), 100)}
+
+Deck contradictions:
+{conflicts_for_prompt(record)}
 
 Deck text:
 {sanitize_untrusted_text(record.raw_inputs.get('deck_text'))}
