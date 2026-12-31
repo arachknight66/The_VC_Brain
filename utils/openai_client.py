@@ -14,6 +14,7 @@ import json
 import base64
 import logging
 import os
+import random
 import re
 import time
 
@@ -92,6 +93,33 @@ def is_live() -> bool:
     return _client is not None
 
 
+# The provider turned the request away without running or billing it: too many
+# requests, or no capacity. Any other failure may have reached the model, so it is
+# never repeated and its cost stays uncertain.
+_TURNED_AWAY = {429, 503}
+_RETRY_DELAYS_SECONDS = (2.0, 4.0, 8.0)
+# A person may be waiting on this call, and the web app gives up after 45 seconds.
+_RETRY_WINDOW_SECONDS = 20.0
+
+
+def _turned_away(exc: Exception) -> bool:
+    return getattr(exc, "status_code", None) in _TURNED_AWAY
+
+
+def _complete(**request):
+    """Send one completion, and ask again while the provider is too busy to take it."""
+    started = time.monotonic()
+    for delay in (*_RETRY_DELAYS_SECONDS, None):
+        try:
+            return _client.chat.completions.create(model=MODEL, max_completion_tokens=MAX_COMPLETION_TOKENS, **request)
+        except Exception as exc:
+            waited = time.monotonic() - started
+            if delay is None or not _turned_away(exc) or waited + delay > _RETRY_WINDOW_SECONDS:
+                raise
+            logger.info("Model provider is busy; trying again in %.0f s", delay)
+            time.sleep(delay * random.uniform(1.0, 1.25))
+
+
 def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, temperature: float = 0.4) -> str:
     """Single-turn chat completion. Returns raw text content.
 
@@ -110,14 +138,12 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
         kwargs = {}
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
-        response = _client.chat.completions.create(
-            model=MODEL,
+        response = _complete(
             **_sampling(temperature),
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
-            max_completion_tokens=MAX_COMPLETION_TOKENS,
             **kwargs,
         )
         usage.record_model_response(response, latency_seconds=time.monotonic() - started)
@@ -127,7 +153,7 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
         return _stub_response(system_prompt, user_prompt, json_mode)
     except Exception as exc:  # noqa: BLE001 - provider outages become explicit partial results
         usage = current_usage()
-        if usage:
+        if usage and not _turned_away(exc):
             usage.uncertain_outcome = True
         logger.warning("Model call failed (%s)", exc.__class__.__name__)
         return _stub_response(system_prompt, user_prompt, json_mode)
@@ -167,15 +193,13 @@ def chat_structured(
         usage = require_usage()
         system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
         usage.reserve_model_call(len(system_prompt) + len(user_prompt))
-        response = _client.chat.completions.create(
-            model=MODEL,
+        response = _complete(
             **_sampling(temperature),
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
             ],
             response_format=response_format,
-            max_completion_tokens=MAX_COMPLETION_TOKENS,
         )
         usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         message = response.choices[0].message
@@ -194,7 +218,7 @@ def chat_structured(
         return None
     except Exception as exc:  # noqa: BLE001 - provider failure becomes an explicit unavailable result
         usage = current_usage()
-        if usage:
+        if usage and not _turned_away(exc):
             usage.uncertain_outcome = True
         logger.warning("Model structured call failed (%s)", exc.__class__.__name__)
         return None
@@ -230,10 +254,10 @@ def chat_vision_structured(
                 "url": "data:image/jpeg;base64," + encoded, "detail": "high",
             }})
         started = time.monotonic()
-        response = _client.chat.completions.create(
-            model=MODEL, **_sampling(0),
+        response = _complete(
+            **_sampling(0),
             messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": content}],
-            response_format=response_format, max_completion_tokens=MAX_COMPLETION_TOKENS,
+            response_format=response_format,
         )
         usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         message = response.choices[0].message
@@ -247,7 +271,7 @@ def chat_vision_structured(
         logger.warning("Vision output failed schema validation (%s)", exc.__class__.__name__)
         return None
     except Exception as exc:  # noqa: BLE001 - never turn provider failure into an invented visual result
-        if usage:
+        if usage and not _turned_away(exc):
             usage.uncertain_outcome = True
         logger.warning("Vision provider failed (%s)", exc.__class__.__name__)
         return None
