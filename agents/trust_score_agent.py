@@ -13,7 +13,6 @@ import re
 from urllib.parse import urlparse
 
 from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, sanitize_untrusted_text
-from agents.deck_reading import read_deck
 from agents.contracts import ClaimExtractionResponse, TrustClassificationResponse
 from memory.models import ClaimEvidenceReference, FounderRecord, SourceEvidence, TrustClaim
 from utils.openai_client import chat_structured
@@ -199,10 +198,8 @@ def run(record: FounderRecord) -> FounderRecord:
     deck_text = (record.raw_inputs.get("deck_text") or "").strip()
     if not deck_text:
         record.trust_claims = []
-        record.deck_reading = {}
         return record
 
-    record.deck_reading = read_deck(record)
     claim_texts = _extract_claims(deck_text)
     trust_claims: list[TrustClaim] = []
     any_unavailable = False

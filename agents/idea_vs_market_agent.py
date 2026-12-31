@@ -7,14 +7,17 @@ this market, then assess whether the team could still pivot successfully
 """
 from __future__ import annotations
 
-from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
+from agents.base import DISPUTED_FIGURES_NOTICE, UNTRUSTED_DATA_NOTICE, agent_stage, axis_score_from_llm, sanitize_untrusted_text
 from agents.contracts import IdeaAxisAssessmentResponse
+from agents.deck_reading import conflicts_for_prompt
 from memory.models import FounderRecord
 from utils.openai_client import chat_structured
 
 SYSTEM_PROMPT = f"""You are a highly analytical, skeptical venture capital analyst assessing ONLY whether THIS specific startup idea, as pitched, fits the target market.
 
 {UNTRUSTED_DATA_NOTICE}
+
+{DISPUTED_FIGURES_NOTICE}
 
 Evaluate the idea-market fit using the following rubric:
 1. Product Wedge & Leverage: Is the initial product/wedge friction-free enough to drive early adoption? Does it solve a high-value, painful problem or is it "nice-to-have"?
@@ -60,6 +63,9 @@ def run(record: FounderRecord) -> FounderRecord:
 Company: {sanitize_untrusted_text(record.company_name, 200)}
 Sector: {sanitize_untrusted_text(str(record.raw_inputs.get('sector')), 200)}
 Stage: {sanitize_untrusted_text(str(record.raw_inputs.get('stage')), 100)}
+
+Deck contradictions:
+{conflicts_for_prompt(record)}
 
 Deck text (the idea as pitched):
 {sanitize_untrusted_text(record.raw_inputs.get('deck_text'))}

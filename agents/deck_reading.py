@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from agents.base import UNTRUSTED_DATA_NOTICE, sanitize_untrusted_text
+from agents.base import UNTRUSTED_DATA_NOTICE, agent_stage, sanitize_untrusted_text
 from agents.contracts import DeckReadingResponse
 from memory.models import FounderRecord
 from utils.openai_client import chat_structured
@@ -120,3 +120,24 @@ def read_deck(record: FounderRecord) -> dict:
         conflicts.append({"topic": _normalize(topic)[:120], "first": first, "second": second})
     reading["conflicts"] = conflicts[:MAX_CONFLICTS]
     return reading
+
+
+@agent_stage("deck_reading")
+def run(record: FounderRecord) -> FounderRecord:
+    """Read the deck before anything is scored, so no score rests on a disputed figure."""
+    has_deck = (record.raw_inputs.get("deck_text") or "").strip()
+    record.deck_reading = read_deck(record) if has_deck else {}
+    return record
+
+
+def conflicts_for_prompt(record: FounderRecord) -> str:
+    """The deck's contradictions as lines for a scoring prompt. The quotes are founder text."""
+    lines = [
+        f'- {conflict["topic"]}: '
+        + " versus ".join(
+            f'"{passage["text"]}"' + (f' (page {passage["page"]})' if passage["page"] else "")
+            for passage in (conflict["first"], conflict["second"])
+        )
+        for conflict in record.deck_reading.get("conflicts", [])
+    ]
+    return sanitize_untrusted_text("\n".join(lines), 4000) if lines else "(none found)"

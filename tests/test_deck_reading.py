@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import pytest
 
-from agents import adversarial_agent, deck_reading, memo_agent
+from agents import adversarial_agent, deck_reading, founder_axis_agent, idea_vs_market_agent, market_axis_agent, memo_agent
+from agents.pipeline import run_pipeline
 from agents.contracts import CompanySnapshotResponse, DeckReadingResponse
 from api.exporting import build_ic_markdown
 from memory.models import AxisScore, FounderRecord, TrustClaim
@@ -142,3 +143,36 @@ def test_the_adversarial_reviewer_sees_the_conflict_and_a_stored_record_keeps_it
 
     assert bundle["deck_conflicts"] == record.deck_reading["conflicts"] != []
     assert "disagrees with itself" in adversarial_agent._stub_bear_case(bundle)["unresolved_red_flags"][0]
+
+
+def test_every_score_is_told_about_the_conflict_before_it_is_set(monkeypatch, record):
+    """The whole pipeline, with the model unavailable: the order and the prompts are what count."""
+    from utils import openai_client, tavily_client
+
+    prompts, stages = {}, []
+    answer(monkeypatch, ok=False)
+    for name, agent in (("founder", founder_axis_agent), ("market", market_axis_agent), ("idea", idea_vs_market_agent)):
+        monkeypatch.setattr(agent, "chat_structured", lambda system, user, *_, name=name, **__: prompts.update({name: (system, user)}))
+    monkeypatch.setattr(openai_client, "_client", object())
+    monkeypatch.setattr(tavily_client, "_client", None)
+
+    class Store:
+        find_by_name = upsert = staticmethod(lambda *args, **kwargs: None)
+
+    run_pipeline(record, Store(), checkpoint=lambda stage, status, *_: stages.append((stage, status)))
+
+    assert stages.index(("deck_reading", "partial")) < stages.index(("founder_axis", "running"))
+    assert set(prompts) == {"founder", "market", "idea"}
+    for system, user in prompts.values():
+        assert "Never state a disputed figure as fact" in system
+        untrusted = user.split("</untrusted_founder_input>")[0]
+        assert "USD 150,000 a year ago.\" (page 4) versus \"Annual recurring revenue: USD 380,000.\" (page 7)" in untrusted
+
+
+def test_a_consistent_deck_gives_the_scores_nothing_to_doubt(monkeypatch, record):
+    answer(monkeypatch)
+    record.raw_inputs["deck_text"] = "Annual recurring revenue: USD 380,000."
+    assert deck_reading.conflicts_for_prompt(deck_reading.run(record)) == "(none found)"
+
+    record.raw_inputs["deck_text"] = ""
+    assert deck_reading.run(record).deck_reading == {}
