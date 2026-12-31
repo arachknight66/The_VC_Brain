@@ -14,10 +14,20 @@ async function endSession(request: Request, destination: string) {
   });
 }
 
+/**
+ * Whether the browser says this post came from one of our own pages. The site sends no referrer, and
+ * browsers then send `Origin: null` with a form post, even to the same site, so `Origin` alone turns
+ * every real sign-out away. `Sec-Fetch-Site` is set by the browser and cannot be changed by a page.
+ */
+function isFromThisSite(request: Request): boolean {
+  const site = request.headers.get("sec-fetch-site");
+  if (site) return site === "same-origin";
+  return request.headers.get("origin") === new URL(request.url).origin;
+}
+
 /** Sign out from a button in the product. `return_to` lets an invitee switch accounts. */
 export async function POST(request: Request) {
-  const origin = request.headers.get("origin");
-  if (origin !== new URL(request.url).origin) {
+  if (!isFromThisSite(request)) {
     return Response.json({ error: "Cross-origin sign-out requests are not allowed" }, { status: 403 });
   }
   const form = await request.formData().catch(() => null);

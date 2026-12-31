@@ -250,3 +250,22 @@ test("cold-start wake-up banner appears on 503 service_waking_up and recovers au
   await expect(page.getByText("Starting the service")).toBeVisible();
   await expect(page.getByText("Wake Fund")).toBeVisible({ timeout: 6000 });
 });
+
+test("signs out from a real button press, and refuses the same post from another site", async ({ page, request }) => {
+  await page.route("**/api/organizations**", (route) => route.fulfill({ status: 401, json: { error: "Authentication required" } }));
+  await page.goto("/");
+  const answered = page.waitForResponse((response) => response.url().endsWith("/api/auth/logout"));
+  await page.getByRole("button", { name: "Sign in again" }).click();
+  expect((await answered).status()).toBe(303);
+  expect((await answered).headers().location).toBe("/login");
+
+  for (const headers of [
+    { "sec-fetch-site": "cross-site", origin: "null" },
+    { "sec-fetch-site": "same-site", origin: "https://other.example" },
+    { origin: "https://evil.example" },
+    { origin: "null" },
+  ] as Record<string, string>[]) {
+    const refused = await request.post("/api/auth/logout", { headers, maxRedirects: 0 });
+    expect(refused.status(), JSON.stringify(headers)).toBe(403);
+  }
+});
