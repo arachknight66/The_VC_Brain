@@ -4,6 +4,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
+import pytest
 from pydantic import BaseModel, ConfigDict, Field
 
 from utils import openai_client
@@ -150,3 +151,37 @@ def test_thinking_tokens_reported_only_in_the_total_are_charged():
     ))
     assert usage.completion_tokens == 70
     assert usage.model_cost_estimate_usd == Decimal("170") / Decimal("1000000")
+
+
+class BusyCompletions(FakeCompletions):
+    """Fails with each status in turn, then answers."""
+
+    def __init__(self, *statuses: int):
+        super().__init__('{"score": 82, "rationale": "ok"}')
+        self.statuses, self.calls = list(statuses), 0
+
+    def create(self, **kwargs):
+        self.calls += 1
+        if self.statuses:
+            error = RuntimeError("provider error")
+            error.status_code = self.statuses.pop(0)
+            raise error
+        answer = super().create(**kwargs)
+        answer.usage = SimpleNamespace(prompt_tokens=10, completion_tokens=5)
+        return answer
+
+
+@pytest.mark.parametrize(("statuses", "calls", "answered", "uncertain"), [
+    ((503, 429), 3, True, False),       # busy, then free
+    ((503,) * 9, 4, False, False),      # busy throughout: no answer, and nothing to bill
+    ((500,), 1, False, True),           # may have run: never repeated
+])
+def test_a_busy_provider_is_asked_again(monkeypatch, statuses, calls, answered, uncertain):
+    completions = BusyCompletions(*statuses)
+    monkeypatch.setattr(openai_client, "_client", SimpleNamespace(chat=SimpleNamespace(completions=completions)))
+    monkeypatch.setattr(openai_client.time, "sleep", lambda _: None)
+    usage = _usage()
+    with track_evaluation_usage(usage):
+        answer = openai_client.chat_structured("system", "user", SampleResponse)
+    assert (completions.calls, answer is not None, usage.uncertain_outcome) == (calls, answered, uncertain)
+    assert usage.provider_calls == 1
