@@ -221,6 +221,7 @@ class FounderRecord:
     build_evidence: BuildEvidence = field(default_factory=BuildEvidence)
     trust_claims: list[TrustClaim] = field(default_factory=list)
     source_evidence: list[SourceEvidence] = field(default_factory=list)
+    deck_reading: dict[str, Any] = field(default_factory=dict)
     memo: dict[str, Any] = field(default_factory=dict)
     adversarial_view: dict[str, Any] = field(default_factory=dict)
     timing: Timing = field(default_factory=Timing)
@@ -247,6 +248,7 @@ class FounderRecord:
             "build_evidence": self.build_evidence.to_dict(),
             "trust_claims": [c.to_dict() for c in self.trust_claims],
             "source_evidence": [e.to_dict() for e in self.source_evidence],
+            "deck_reading": self.deck_reading,
             "memo": self.memo,
             "adversarial_view": self.adversarial_view,
             "timing": self.timing.to_dict(),
@@ -272,6 +274,7 @@ class FounderRecord:
             build_evidence=BuildEvidence.from_dict(d.get("build_evidence")),
             trust_claims=[TrustClaim.from_dict(c) for c in d.get("trust_claims", [])],
             source_evidence=[SourceEvidence.from_dict(e) for e in d.get("source_evidence", [])],
+            deck_reading=d.get("deck_reading", {}),
             memo=d.get("memo", {}),
             adversarial_view=d.get("adversarial_view", {}),
             timing=Timing.from_dict(d.get("timing")),

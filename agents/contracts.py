@@ -5,7 +5,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictStr
 
-PROMPT_VERSION = "vcbrain-prompt-set-v2"
+PROMPT_VERSION = "vcbrain-prompt-set-v3"
 
 
 class StrictResponse(BaseModel):
@@ -14,6 +14,21 @@ class StrictResponse(BaseModel):
 
 class ClaimExtractionResponse(StrictResponse):
     claims: list[StrictStr] = Field(max_length=6)
+
+
+class DeckConflict(StrictResponse):
+    topic: StrictStr = Field(min_length=1, max_length=200)
+    first_quote: StrictStr = Field(min_length=1, max_length=600)
+    second_quote: StrictStr = Field(min_length=1, max_length=600)
+
+
+class DeckReadingResponse(StrictResponse):
+    problem: list[StrictStr] = Field(max_length=6)
+    product: list[StrictStr] = Field(max_length=6)
+    market: list[StrictStr] = Field(max_length=6)
+    competition: list[StrictStr] = Field(max_length=6)
+    financials: list[StrictStr] = Field(max_length=6)
+    conflicts: list[DeckConflict] = Field(max_length=5)
 
 
 class TrustClassificationResponse(StrictResponse):

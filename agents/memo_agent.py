@@ -2,9 +2,9 @@
 
 Every factual/citable section is composed deterministically from data
 already on the record (trust_claims, axis_scores, build_evidence) rather
-than freely generated — that's what guarantees every factual claim in the
-memo carries a traceable inline citation back to its trust_claims entry or
-axis_score rationale, by construction rather than by LLM good behavior.
+than freely generated. Every deck statement is quoted with its page and with what
+was found about it, and every model opinion is labelled as one, by construction
+rather than by LLM good behavior.
 
 An LLM pass is used only for prose framing of grounded facts. Live memo
 generation is unavailable when validated structured output is missing;
@@ -39,51 +39,88 @@ OPTIONAL_SECTIONS = [
 ]
 
 
-def _cite(claim: TrustClaim) -> str:
-    evidence_ids = ",".join(reference.evidence_id for reference in claim.evidence_references[:3]) or "none"
-    return (
-        f'[claim: "{claim.claim_text}", model_opinion={claim.confidence:.2f}, '
-        f'evidence_confidence={claim.evidence_confidence:.2f}, '
-        f'evidence_ids={evidence_ids}, source={claim.source or "none"}]'
-    )
+def _place(page: int | None) -> str:
+    return f"deck, page {page}" if page else "deck"
+
+
+def _claim_line(claim: TrustClaim) -> str:
+    """One claim with where it came from and what was found about it."""
+    if claim.contradiction_flag:
+        finding = f"⚠ CONTRADICTED BY RETRIEVED EVIDENCE: {claim.source or 'source not stored'}"
+    elif claim.evidence_category == "known_verified":
+        finding = f"supported by {claim.source or 'source not stored'}"
+    elif claim.evidence_category == "statistical_association":
+        finding = f"consistent with {claim.source or 'source not stored'}, not confirmed"
+    else:
+        finding = "no independent source found"
+    return f"- {claim.claim_text} ({_place(claim.source_page_number)}; {finding})"
+
+
+def _passages(record: FounderRecord, *sections: str) -> list[str]:
+    lines: list[str] = []
+    for section in sections:
+        for passage in record.deck_reading.get(section, []):
+            line = f"- {passage['text']} ({_place(passage['page'])})"
+            if line not in lines:
+                lines.append(line)
+    return lines
+
+
+def _conflict_lines(record: FounderRecord) -> list[str]:
+    lines = []
+    for conflict in record.deck_reading.get("conflicts", []):
+        first, second = conflict["first"], conflict["second"]
+        lines.append(
+            f"The deck disagrees with itself on {conflict['topic']}: \"{first['text']}\" ({_place(first['page'])}) "
+            f"and \"{second['text']}\" ({_place(second['page'])}). Ask the founder which is right."
+        )
+    return lines
+
+
+def _not_in_deck(record: FounderRecord, subject: str) -> str:
+    if record.deck_reading.get("status") != "available":
+        return "Not assessed: the deck could not be read for this section."
+    return f"No statement about {subject} was found in the deck."
 
 
 def _is_stub(text: str) -> bool:
     return STUB_MARKER in (text or "")
 
 
-def _axis_cite(axis_name: str, axis) -> str:
+def _axis_label(axis_name: str, axis) -> str:
     if _is_stub(axis.rationale):
-        return f"[{axis_name} axis: pending live model assessment]"
-    return f"[{axis_name} axis: {axis.rating}, {axis.score:.0f}/100 — {axis.rationale}]"
+        return f"{axis_name}: pending live model assessment"
+    return f"{axis_name}: {axis.rating.replace('_', ' ')}, {axis.score:.0f}/100"
+
+
+def _axis_text(axis_name: str, axis) -> str:
+    """The model's reasoning. Each one is printed in full in a single section of the memo."""
+    return f"{_axis_label(axis_name, axis)}. Model assessment: {axis.rationale}"
 
 
 def _traction_and_kpis(record: FounderRecord) -> str:
     if not record.trust_claims:
         return "No specific traction/KPI claims were extracted from the deck text."
-    lines = []
-    for c in record.trust_claims:
-        flag = " ⚠ CONTRADICTED BY RETRIEVED EVIDENCE" if c.contradiction_flag else ""
-        lines.append(f"- {c.claim_text} {_cite(c)}{flag}")
-    return "\n".join(lines)
+    return "\n".join(_claim_line(claim) for claim in record.trust_claims)
 
 
 def _swot(record: FounderRecord) -> dict:
-    strengths, weaknesses, opportunities, threats = [], [], [], []
+    strengths, weaknesses, opportunities = [], [], []
+    threats = _conflict_lines(record)
 
     founder = record.axis_scores.get("founder")
     market = record.axis_scores.get("market")
     idea = record.axis_scores.get("idea_vs_market")
 
     if founder:
-        bucket = strengths if founder.score >= 60 else weaknesses
-        bucket.append(_axis_cite("founder", founder))
-    if market:
-        bucket = opportunities if market.rating == "bullish" else threats if market.rating == "bear" else strengths
-        bucket.append(_axis_cite("market", market))
+        (strengths if founder.score >= 60 else weaknesses).append(_axis_label("Founder", founder))
+    # A neutral market is neither a strength nor a threat; its reasoning is under market sizing.
+    if market and market.rating == "bullish":
+        opportunities.append(_axis_label("Market", market))
+    elif market and market.rating == "bear":
+        threats.append(_axis_label("Market", market))
     if idea:
-        bucket = strengths if idea.score >= 60 else weaknesses
-        bucket.append(_axis_cite("idea_vs_market", idea))
+        (strengths if idea.score >= 60 else weaknesses).append(_axis_label("Idea against market", idea))
 
     if record.build_evidence.tier == "human_verified":
         strengths.append("Build evidence: reviewed by an investment team member (see build_evidence panel).")
@@ -94,9 +131,10 @@ def _swot(record: FounderRecord) -> dict:
     elif record.build_evidence.tier == "unverifiable":
         weaknesses.append("Build evidence: build claim could not be independently corroborated (see build_evidence panel).")
 
-    contradicted = [c for c in record.trust_claims if c.contradiction_flag]
-    for c in contradicted:
-        threats.append(f"Contradicted claim: {_cite(c)}")
+    threats.extend(
+        _claim_line(claim).removeprefix("- ") for claim in record.trust_claims if claim.contradiction_flag
+    )
+    threats.extend(f"Adversarial review: {risk}" for risk in record.adversarial_view.get("key_risks", [])[:5])
 
     unverifiable = [c for c in record.trust_claims if c.evidence_category == "unverifiable"]
     if unverifiable:
@@ -115,13 +153,15 @@ def _swot(record: FounderRecord) -> dict:
 
 def _investment_hypotheses(record: FounderRecord) -> list[str]:
     hyps = []
-    for name in ("founder", "market", "idea_vs_market"):
+    for name, label in (("founder", "Founder"), ("market", "Market")):
         axis = record.axis_scores.get(name)
         if axis and axis.score >= 65 and not _is_stub(axis.rationale):
-            hyps.append(f"Strong {name.replace('_', ' ')} signal: {axis.rationale} {_axis_cite(name, axis)}")
-    if not hyps:
-        hyps.append("No axis currently clears the bar for a strong standalone hypothesis; see axis rationales for detail.")
-    return hyps
+            section = "Team And History" if name == "founder" else "Market Sizing"
+            hyps.append(f"{_axis_label(label, axis)}. The reasoning is under {section}.")
+    idea = record.axis_scores.get("idea_vs_market")
+    if idea and not _is_stub(idea.rationale):
+        hyps.append(_axis_text("Idea against market", idea))
+    return hyps or ["No axis currently clears the bar for a strong standalone hypothesis; see axis rationales for detail."]
 
 
 def _team_and_history(record: FounderRecord) -> str:
@@ -135,7 +175,7 @@ def _team_and_history(record: FounderRecord) -> str:
         facts.append(f"Public GitHub handle on record: {raw['github_handle']}.")
     founder = record.axis_scores.get("founder")
     if founder and not _is_stub(founder.rationale):
-        facts.append(_axis_cite("founder", founder))
+        facts.append(_axis_text("Founder", founder))
     return " ".join(facts) if facts else "not disclosed"
 
 
@@ -151,25 +191,35 @@ def _technology_and_defensibility(record: FounderRecord) -> str:
 
 
 def _market_sizing(record: FounderRecord) -> str:
+    lines = _passages(record, "market")
     market = record.axis_scores.get("market")
     if market and not _is_stub(market.rationale):
-        return _axis_cite("market", market)
-    return "not disclosed"
+        lines.append(("\n" if lines else "") + _axis_text("Market", market))
+    return "\n".join(lines) or _not_in_deck(record, "market size")
+
+
+def _competition(record: FounderRecord) -> str:
+    return "\n".join(_passages(record, "competition")) or _not_in_deck(record, "competitors")
 
 
 def _financials_and_round_structure(record: FounderRecord) -> str:
-    raw = record.raw_inputs
-    revenue_claims = [c for c in record.trust_claims if any(k in c.claim_text.lower() for k in ("mrr", "arr", "revenue", "$"))]
-    lines = []
-    lines.append("Prior funding: " + ("raised before" if raw.get("has_funding_history") else "none reported"))
-    for c in revenue_claims:
-        lines.append(f"- {c.claim_text} {_cite(c)}")
-    return "\n".join(lines) if lines else "not disclosed"
+    lines = _conflict_lines(record)
+    lines = [f"- ⚠ {line}" for line in lines]
+    lines.append("- Prior funding: " + ("raised before" if record.raw_inputs.get("has_funding_history") else "none reported"))
+    passages = _passages(record, "financials")
+    lines.extend(passages or [
+        _claim_line(claim) for claim in record.trust_claims
+        if any(word in claim.claim_text.lower() for word in ("mrr", "arr", "revenue", "$"))
+    ])
+    return "\n".join(lines)
 
 
 def _due_diligence_log(record: FounderRecord) -> str:
     lines = [f"Pipeline stages completed: {', '.join(record.timing.stage_timings.keys()) or 'none recorded'}."]
     lines.append(f"Trust claims extracted and checked: {len(record.trust_claims)}.")
+    if record.deck_reading:
+        scope = "" if record.deck_reading.get("status") == "available" else " (only lines with the same label were compared)"
+        lines.append(f"Places where the deck disagrees with itself: {len(record.deck_reading.get('conflicts', []))}{scope}.")
     if record.build_evidence.tier != "not_applicable":
         lines.append(f"Build evidence checks performed: {len(record.build_evidence.evidence_log)} ({record.build_evidence.tier}).")
     if record.entity_resolution_confidence is not None:
@@ -199,12 +249,12 @@ def _company_snapshot(record: FounderRecord) -> str | None:
 
 
 def _problem_and_product(record: FounderRecord) -> str:
+    passages = _passages(record, "problem", "product")
+    if passages:
+        return "\n".join(passages)
     if not record.trust_claims:
         return "No product or problem claims were extracted from the submitted deck."
-    return "\n".join(
-        f"- {claim.claim_text} {_cite(claim)}"
-        for claim in record.trust_claims[:30]
-    )
+    return _not_in_deck(record, "the problem or the product")
 
 
 @agent_stage("memo_generation")
@@ -223,11 +273,11 @@ def run(record: FounderRecord) -> FounderRecord:
         "team_and_history": _team_and_history(record),
         "technology_and_defensibility": _technology_and_defensibility(record),
         "market_sizing": _market_sizing(record),
-        "competition": "not disclosed",
+        "competition": _competition(record),
         "financials_and_round_structure": _financials_and_round_structure(record),
-        "cap_table": "not disclosed",
+        "cap_table": "Not assessed by this evaluation.",
         "due_diligence_log": _due_diligence_log(record),
-        "exit_perspective": "not disclosed (exit modeling is out of scope for this build — see README known limitations)",
+        "exit_perspective": "Not assessed by this evaluation.",
     }
     record.agent_statuses["memo_generation"] = (
         "synthetic_demo" if current_mode() == "synthetic_demo" else "succeeded"

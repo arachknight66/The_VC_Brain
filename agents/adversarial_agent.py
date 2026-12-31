@@ -2,7 +2,7 @@
 
 Critical constraint: this agent must never see the memo agent's generated
 text or reasoning — only the same raw evidence (trust_claims, axis_scores,
-build_evidence, raw_inputs) the memo agent had access to. Independence is
+deck_reading, build_evidence, raw_inputs) the memo agent had access to. Independence is
 enforced structurally, not just by convention: `_evidence_bundle()` below
 builds a redacted view of the record that excludes `record.memo` entirely,
 and every function in this module only ever touches that bundle.
@@ -27,7 +27,8 @@ Focus your bear case on standard early-stage failure modes:
 3. Scale & Capital Intensity: Does this business require excessive capital infusion to scale relative to its actual margin potential?
 4. Team/Founder Key-Person Risk: Is the operation overly dependent on one person without structural support, or is there a critical capability gap (e.g. no technical builder)?
 
-Be maximally critical about contradicted claims and patterns of founder overstatement. "Unverifiable" means that no public source was found either way, which is normal for an early company. List such a claim as an open question to check, never as evidence that it is false.
+Be maximally critical about contradicted claims and patterns of founder overstatement. "Unverifiable" means that no public source was found either way, which is normal for an early company. List such a claim as an open question to check, never as evidence that it is false. \
+"deck_conflicts" holds passages where the deck disagrees with itself. Name each one as an unresolved red flag.
 
 Respond ONLY with a JSON object:
 {{
@@ -50,6 +51,7 @@ def _evidence_bundle(record: FounderRecord) -> dict:
     return {
         "company_name": record.company_name,
         "axis_scores": {k: v.to_dict() for k, v in record.axis_scores.items()},
+        "deck_conflicts": record.deck_reading.get("conflicts", []),
         "trust_claims": [c.to_dict() for c in record.trust_claims],
         "build_evidence": record.build_evidence.to_dict(),
         "entity_resolution_confidence": record.entity_resolution_confidence,
@@ -63,6 +65,12 @@ def _stub_bear_case(bundle: dict) -> dict:
     """
     risks: list[str] = []
     red_flags: list[str] = []
+
+    for conflict in bundle["deck_conflicts"]:
+        red_flags.append(
+            f'The deck disagrees with itself on {conflict["topic"]}: '
+            f'"{conflict["first"]["text"]}" and "{conflict["second"]["text"]}"'
+        )
 
     for claim in bundle["trust_claims"]:
         if claim["contradiction_flag"]:

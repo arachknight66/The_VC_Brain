@@ -18,7 +18,11 @@ def _plain(value: Any) -> str:
     if isinstance(value, (list, tuple)):
         return "\n".join(f"- {item}" for item in value) if value else "Not available"
     if isinstance(value, dict):
-        return "\n".join(f"- **{key.replace('_', ' ').title()}:** {item}" for key, item in value.items())
+        return "\n\n".join(
+            f"**{key.replace('_', ' ').title()}**\n\n{_plain(item)}" if isinstance(item, (list, tuple))
+            else f"- **{key.replace('_', ' ').title()}:** {item}"
+            for key, item in value.items()
+        )
     return str(value)
 
 

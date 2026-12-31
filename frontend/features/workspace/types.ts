@@ -109,6 +109,16 @@ export function isOrganizationAccessRevoked(error: unknown) {
   return typed.status === 401 || typed.status === 403 || typed.code === "no_membership" || typed.code === "membership_not_found";
 }
 
+/** Memo sections are text, lists (hypotheses) or named lists (SWOT). None of them should reach a partner as JSON. */
+function memoSectionMarkdown(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map((item) => `- ${typeof item === "string" ? item : JSON.stringify(item)}`).join("\n");
+  if (value && typeof value === "object") {
+    return Object.entries(value).map(([key, item]) => `### ${labelizeJob(key)}\n\n${memoSectionMarkdown(item)}`).join("\n\n");
+  }
+  return value == null ? "" : String(value);
+}
+
 export function initialMemoMarkdown(evaluation: Evaluation) {
   const memo = evaluation.result && typeof evaluation.result.memo === "object" && evaluation.result.memo !== null
     ? evaluation.result.memo as Record<string, unknown>
@@ -116,7 +126,7 @@ export function initialMemoMarkdown(evaluation: Evaluation) {
   if (!memo) return "";
   return Object.entries(memo).map(([key, value]) => {
     const heading = key.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
-    const body = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+    const body = memoSectionMarkdown(value);
     return `## ${heading}\n\n${body || "Not available."}`;
   }).join("\n\n");
 }
