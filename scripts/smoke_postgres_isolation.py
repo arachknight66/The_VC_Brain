@@ -453,6 +453,7 @@ def main() -> None:
             ).fetchone()[0]:
                 raise AssertionError(f"Runtime role has direct access to protected table {table}")
         # The smoke adds more people than the shared five seats. Seat limits have their own tests.
+        seat_limit = owner.execute("SELECT seat_limit FROM vc_subscription_plans WHERE code='free'").fetchone()[0]
         owner.execute("UPDATE vc_subscription_plans SET seat_limit=50 WHERE code='free'")
         owner.execute("""INSERT INTO vc_organizations(id,name) VALUES
                          ('smoke-org-a','Smoke A'), ('smoke-org-b','Smoke B'),
@@ -1782,6 +1783,8 @@ def main() -> None:
         ).fetchone()[0]
         if surviving_revisions != 2:
             raise AssertionError("Offboarding a member deleted immutable memo history")
+    with psycopg.connect(owner_url) as owner:
+        owner.execute("UPDATE vc_subscription_plans SET seat_limit=%s WHERE code='free'", (seat_limit,))
     print(f"PostgreSQL RLS, storage quota, and artifact job smoke passed for {len(TENANT_TABLES)} forced-RLS tenant tables")
 
 
