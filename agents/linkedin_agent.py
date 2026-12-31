@@ -1,6 +1,8 @@
 """Collects public, indexed LinkedIn evidence for an activated founder."""
 from __future__ import annotations
 
+import re
+import unicodedata
 from urllib.parse import urlparse
 
 from agents.base import agent_stage
@@ -22,6 +24,24 @@ def _is_linkedin(url: str) -> bool:
         return False
 
 
+def _words(value: str) -> str:
+    folded = unicodedata.normalize("NFKD", value or "").encode("ascii", "ignore").decode().lower()
+    return f" {' '.join(re.findall(r'[a-z0-9]+', folded))} "
+
+
+def _is_this_founder(record: FounderRecord, result: dict, supplied_url: str) -> bool:
+    """Keep a profile only when it names both the founder and the company.
+
+    The search engine also returns people who merely share a name or a word with the company.
+    Storing them would put a stranger's profile into an investment record.
+    """
+    if supplied_url and str(result.get("url") or "").rstrip("/") == supplied_url.rstrip("/"):
+        return True
+    text = _words(f"{result.get('title') or ''} {result.get('content') or ''}")
+    name, company = _words(record.name), _words(record.company_name)
+    return bool(name.strip() and company.strip()) and name in text and company in text
+
+
 @agent_stage("linkedin_evidence")
 def run(record: FounderRecord) -> FounderRecord:
     supplied_url = (record.raw_inputs.get("linkedin_url") or "").strip()
@@ -34,7 +54,7 @@ def run(record: FounderRecord) -> FounderRecord:
     seen: set[str] = set()
     for result in results:
         url = (result.get("url") or "").strip()
-        if not url or not _is_linkedin(url) or url in seen:
+        if not url or not _is_linkedin(url) or url in seen or not _is_this_founder(record, result, supplied_url):
             continue
         seen.add(url)
         provider_score = float(result.get("score") or 0.0)
