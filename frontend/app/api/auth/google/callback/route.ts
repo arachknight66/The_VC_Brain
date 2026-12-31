@@ -1,3 +1,4 @@
+import { authErrorCode, authFailureUrl } from "../../../../auth-errors";
 import { cookies } from "next/headers";
 import {
   authCookieOptions,
@@ -43,12 +44,7 @@ export async function GET(request: Request) {
     const oauthError = requestUrl.searchParams.get("error");
     if (oauthError) {
       const description = requestUrl.searchParams.get("error_description");
-      throw new Error(
-        description ||
-          (oauthError === "access_denied"
-            ? "Google sign-in was cancelled or this account does not have access"
-            : `Google sign-in failed: ${oauthError}`),
-      );
+      throw new Error(`Google sign-in failed: ${oauthError}${description ? ` (${description})` : ""}`);
     }
     if (!state || !receivedState || state !== receivedState) {
       throw new Error("Invalid Google login state");
@@ -89,10 +85,7 @@ export async function GET(request: Request) {
     return Response.redirect(new URL(returnTo, requestUrl.origin));
   } catch (error) {
     clearFlowCookies(jar, request);
-    const message =
-      error instanceof Error ? error.message : "Google sign-in failed";
-    const failure = new URL("/", requestUrl.origin);
-    failure.searchParams.set("auth_error", message);
-    return Response.redirect(failure);
+    console.error("Google sign-in failed", error);
+    return Response.redirect(authFailureUrl(requestUrl.origin, authErrorCode(error), returnTo));
   }
 }

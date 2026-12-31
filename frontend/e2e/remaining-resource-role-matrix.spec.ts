@@ -93,16 +93,17 @@ test("admins and members can edit pipeline stages, memos, and saved searches whi
   await page.goto("/?organizationId=org-resource-roles");
   await page.getByLabel("Search company names").fill("Meridian");
   await page.getByLabel("Filter by sector").fill("Biotech");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   const savedSearchPanel = page.getByRole("region", { name: "Saved searches" });
-  await savedSearchPanel.getByLabel("Name this search").fill("Biotech watch");
-  await savedSearchPanel.getByRole("button", { name: "Save search" }).click();
+  await savedSearchPanel.getByLabel("Name this filter").fill("Biotech watch");
+  await savedSearchPanel.getByRole("button", { name: "Save filter" }).click();
   await expect(savedSearchPanel).toContainText("Search saved for this team.");
 
   await page.getByRole("button", { name: /Meridian Bio/ }).click();
   const stage = page.getByRole("region", { name: "Investment pipeline stage" });
   await stage.getByLabel("Move this company through your review pipeline").selectOption("ic_ready");
   await stage.getByRole("button", { name: "Save stage" }).click();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   const memo = page.getByRole("region", { name: "Versioned investment memo" });
   await memo.getByLabel("Markdown draft").fill("## Thesis\n\nMember diligence is ready for IC.");
   await memo.getByRole("button", { name: "Save new revision" }).click();
@@ -112,6 +113,7 @@ test("admins and members can edit pipeline stages, memos, and saved searches whi
   await page.goto(`/?organizationId=${organization.id}&company=${companyId}`);
   await stage.getByLabel("Move this company through your review pipeline").selectOption("portfolio");
   await stage.getByRole("button", { name: "Save stage" }).click();
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await memo.getByLabel("Markdown draft").fill("## Thesis\n\nAdmin review confirms portfolio stage.");
   await memo.getByRole("button", { name: "Save new revision" }).click();
   await expect(memo.getByRole("status")).toContainText("Saved as version 3.");
@@ -122,13 +124,14 @@ test("admins and members can edit pipeline stages, memos, and saved searches whi
   await expect(page.getByRole("heading", { name: "Meridian Bio" })).toBeVisible();
   await expect(stage).toContainText("Portfolio · viewer access is read-only.");
   await expect(stage.getByLabel("Move this company through your review pipeline")).toHaveCount(0);
+  await page.getByRole("tab", { name: "Evaluations" }).click();
   await expect(memo.getByText("Viewer access · read only")).toBeVisible();
   await expect(memo.getByLabel("Markdown draft")).toHaveCount(0);
   await expect(memo).toContainText("Admin review confirms portfolio stage.");
 
   const viewerSearches = page.getByRole("region", { name: "Saved searches" });
   await expect(viewerSearches.getByRole("button", { name: /Biotech watch/ })).toBeVisible();
-  await expect(viewerSearches.getByRole("button", { name: "Save search" })).toHaveCount(0);
+  await expect(viewerSearches.getByRole("button", { name: "Save filter" })).toHaveCount(0);
   await expect(viewerSearches.getByRole("button", { name: "Remove saved search Biotech watch" })).toHaveCount(0);
   await viewerSearches.getByRole("button", { name: /Biotech watch/ }).click();
   await expect(page.getByLabel("Search company names")).toHaveValue("Meridian");

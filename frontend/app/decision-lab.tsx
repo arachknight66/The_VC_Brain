@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Check, LoaderCircle, Plus, Save, Scale, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Check, LoaderCircle, Plus, Save, ShieldCheck, SlidersHorizontal, Trash2, X } from "lucide-react";
 
 type DecisionCompany = {
   company_id: string;
@@ -208,9 +208,8 @@ export default function DecisionLab({ companies, organizationId, role, onOpen, o
   return <section className="decision-lab" id="decision-lab" aria-labelledby="decision-lab-title">
     <header className="decision-lab-heading">
       <div>
-        <span className="section-kicker"><Scale size={14} strokeWidth={1.5} /> Scenario comparison</span>
-        <h2 id="decision-lab-title">Decision Lab</h2>
-        <p>Weight team conviction against claim-to-evidence coverage across up to four companies</p>
+        <h1 id="decision-lab-title">Decision Lab</h1>
+        <p>Compare up to four companies by your team’s conviction and by how well their claims are sourced.</p>
       </div>
       <span className="decision-lab-count">{selected.length} / 4 selected</span>
     </header>
@@ -235,7 +234,7 @@ export default function DecisionLab({ companies, organizationId, role, onOpen, o
         </div>
         <p className="decision-lab-formula">Score = normalized team rating × weight + linked claim share × weight</p>
         <section className="shared-scenarios" aria-labelledby="shared-scenarios-title">
-          <h3 id="shared-scenarios-title">Shared scenarios</h3>
+          <h2 id="shared-scenarios-title">Shared scenarios</h2>
           {canWriteScenarios && <>
           <label htmlFor="scenario-name">Scenario name</label>
           <input id="scenario-name" maxLength={120} value={scenarioName} onChange={(event) => setScenarioName(event.target.value)} placeholder="Q4 evidence-weighted IC" />
@@ -248,23 +247,23 @@ export default function DecisionLab({ companies, organizationId, role, onOpen, o
       </aside>
       <div className="decision-lab-main-col">
         <details open className="decision-lab-candidates">
-          <summary>Compare companies from pipeline ({companies.length})</summary>
+          <summary>Choose companies</summary>
           <div>
             {companies.map((company) => {
               const isSelected = selected.some((item) => item.company_id === company.company_id);
               return <button type="button" key={company.company_id} aria-label={`${isSelected ? "Remove" : "Add"} ${company.name}`} aria-pressed={isSelected} disabled={!isSelected && selected.length >= 4} onClick={() => isSelected ? setSelected((current) => current.filter((item) => item.company_id !== company.company_id)) : addCompany(company)}><span><strong>{company.name}</strong><small>{[company.sector, company.stage].filter(Boolean).join(", ") || "Profile pending"}</small></span>{loading[company.company_id] ? <LoaderCircle className="spin" size={14} /> : isSelected ? <Check size={15} strokeWidth={1.75} /> : <Plus size={15} strokeWidth={1.5} />}</button>;
             })}
-            {!companies.length && <p>Add companies in Discovery, then select up to four here to compare.</p>}
+            {!companies.length && <p>Add companies first, then select up to four here to compare.</p>}
           </div>
         </details>
 
         <div className="decision-lab-results">
-          <div className="decision-lab-results-head"><div><h3>Scenario ranking</h3><p>Reorders live as you adjust the mix. Not an investment recommendation.</p></div><span>{ranked.length} rankable</span></div>
+          <div className="decision-lab-results-head"><div><h2>Scenario ranking</h2><p>Reorders live as you adjust the mix. Not an investment recommendation.</p></div><span>{ranked.length} rankable</span></div>
           {!selected.length && <div className="decision-lab-empty"><strong>Select up to four companies above</strong><p>Pick companies from your pipeline to compare team conviction ratings against linked evidence coverage.</p></div>}
           {ranked.map((item, index) => <article className="decision-result" aria-label={`${item.company.name} scenario result`} key={item.company.company_id}>
             <span className="decision-result-rank">{index + 1}</span>
-            <div className="decision-result-main"><h4>{item.company.name}</h4><p>{[item.company.sector || "Sector unknown", item.company.stage || "Stage unknown"].join(", ")}</p><div className="decision-result-explain"><span>Team rating <strong>{item.averageRating!.toFixed(1)} / 5</strong><small>{item.ratings.length} member rating{item.ratings.length === 1 ? "" : "s"}</small></span><span>Evidence links <strong>{item.linkedClaims} / {item.claims.length} claims</strong><small>{item.latest?.evidence.length ?? 0} stored evidence, run {item.latest?.run_number}, {item.latest ? formatDate(item.latest.created_at) : "date unavailable"}</small></span></div></div>
-            <div className="decision-result-score"><span>Scenario score</span><strong>{item.score}</strong><small>{Math.round(item.convictionPoints ?? 0)} + {Math.round(item.evidencePoints ?? 0)} pts</small><button type="button" className="text-button" onClick={() => onOpen(item.company.company_id)}>Open dossier</button></div>
+            <div className="decision-result-main"><h3>{item.company.name}</h3><p>{[item.company.sector || "Sector unknown", item.company.stage || "Stage unknown"].join(", ")}</p><div className="decision-result-explain"><span>Team rating <strong>{item.averageRating!.toFixed(1)} / 5</strong><small>{item.ratings.length} member rating{item.ratings.length === 1 ? "" : "s"}</small></span><span>Evidence links <strong>{item.linkedClaims} / {item.claims.length} claims</strong><small>{item.latest?.evidence.length ?? 0} stored evidence, run {item.latest?.run_number}, {item.latest ? formatDate(item.latest.created_at) : "date unavailable"}</small></span></div></div>
+            <div className="decision-result-score"><span>Scenario score</span><strong>{item.score}</strong><small>{Math.round(item.convictionPoints ?? 0)} + {Math.round(item.evidencePoints ?? 0)} pts</small><button type="button" className="text-button" onClick={() => onOpen(item.company.company_id)}>Open record</button></div>
             <section className="decision-recorded" aria-label="Recorded partner decision"><span>Recorded partner decision</span>{item.latestDecision ? <><strong>{formatOutcome(item.latestDecision.outcome)}</strong><small>{item.latestDecision.decided_by.replace(/^user:/, "")}, {formatDate(item.latestDecision.decided_at)}</small></> : <small>No partner decision recorded</small>}</section>
             <button type="button" className="decision-remove" aria-label={`Remove ${item.company.name} from scenario`} onClick={() => setSelected((current) => current.filter((company) => company.company_id !== item.company.company_id))}><X size={14} /></button>
           </article>)}

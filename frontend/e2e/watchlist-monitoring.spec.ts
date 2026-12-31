@@ -47,7 +47,6 @@ test("explains watchlist source additions, disappearances, and changed snippets 
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Discovery" }).click();
   const watchlist = page.locator(".watchlist-panel");
   await expect(watchlist.getByRole("heading", { name: /Watchlist/ })).toBeVisible();
   await expect(watchlist).toContainText("The title or search excerpt changed for one or more stable source URLs.");

@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { authFailureUrl } from "../../../../auth-errors";
 import {
   authCookieOptions,
   GOOGLE_FLOW_TTL_SECONDS,
@@ -14,21 +15,18 @@ import {
 } from "../../../../google-auth";
 
 export async function GET(request: Request) {
+  const requestUrl = new URL(request.url);
+  const returnTo = safeRelativeReturnPath(
+    requestUrl.searchParams.get("return_to"),
+  );
   if (!googleOAuthConfigured()) {
-    return Response.json(
-      { error: "Google OAuth is not configured" },
-      { status: 503 },
-    );
+    return Response.redirect(authFailureUrl(requestUrl.origin, "google_unavailable", returnTo));
   }
 
-  const requestUrl = new URL(request.url);
   const state = randomBase64Url();
   const nonce = randomBase64Url();
   const verifier = randomBase64Url(64);
   const codeChallenge = await sha256Base64Url(verifier);
-  const returnTo = safeRelativeReturnPath(
-    requestUrl.searchParams.get("return_to"),
-  );
   const redirectUri = `${requestUrl.origin}/api/auth/google/callback`;
   const jar = await cookies();
   const options = authCookieOptions(request, GOOGLE_FLOW_TTL_SECONDS);

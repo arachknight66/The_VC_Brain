@@ -1,34 +1,20 @@
 import type { Metadata } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Instrument_Serif, Plus_Jakarta_Sans } from "next/font/google";
+import { Libre_Franklin, Source_Serif_4 } from "next/font/google";
 import { Analytics } from "@vercel/analytics/react";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 
-const plusJakarta = Plus_Jakarta_Sans({
-  variable: "--font-display",
-  subsets: ["latin"],
-  weight: ["500", "600", "700", "800"],
+/** The product speaks in one sans. */
+const sans = Libre_Franklin({
+  variable: "--font-sans",
+  subsets: ["latin", "latin-ext"],
   display: "swap",
 });
 
-const plexSans = IBM_Plex_Sans({
-  variable: "--font-plex-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "600"],
-  display: "swap",
-});
-
-const plexMono = IBM_Plex_Mono({
-  variable: "--font-plex-mono",
-  subsets: ["latin"],
-  weight: ["400", "500"],
-  display: "swap",
-});
-
-const instrumentSerif = Instrument_Serif({
-  variable: "--font-instrument-serif",
-  subsets: ["latin"],
-  weight: ["400"],
+/** The serif is reserved for quoted source material. */
+const source = Source_Serif_4({
+  variable: "--font-source",
+  subsets: ["latin", "latin-ext"],
   display: "swap",
 });
 
@@ -50,28 +36,28 @@ function resolveMetadataBase(): URL {
 
 export const metadata: Metadata = {
   metadataBase: resolveMetadataBase(),
-  title: "The VC Brain — Venture Diligence & Investment Ledger",
+  title: { default: "The VC Brain: venture diligence with sources", template: "%s · The VC Brain" },
   description:
-    "Evidence-grounded sourcing, pitch-deck diligence, investment memos, IC decisions, and portfolio monitoring in one private workspace.",
+    "Read pitch decks, check claims against their sources, and record partner decisions in one private workspace.",
   referrer: "no-referrer",
   icons: { icon: "/favicon.svg", shortcut: "/favicon.svg" },
   openGraph: {
     title: "The VC Brain",
-    description: "Move from sourcing signal to investment decision with primary evidence, provenance, and partner workflows.",
+    description: "Venture diligence where every claim keeps its source.",
     images: [{ url: "/og-priority-1.png", width: 1680, height: 920, alt: "The VC Brain evidence ledger" }],
   },
   twitter: {
     card: "summary_large_image",
     title: "The VC Brain",
-    description: "Move from sourcing signal to investment decision with primary evidence, provenance, and partner workflows.",
+    description: "Venture diligence where every claim keeps its source.",
     images: ["/og-priority-1.png"],
   },
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="light">
-      <body className={`${plusJakarta.variable} ${plexSans.variable} ${plexMono.variable} ${instrumentSerif.variable}`}>
+    <html lang="en" data-theme="light" className={`${sans.variable} ${source.variable}`}>
+      <body>
         {children}
         <Analytics />
         <SpeedInsights />

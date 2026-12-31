@@ -117,7 +117,7 @@ def register_email_account(payload: EmailRegisterRequest, request: Request) -> d
     return _start_email_confirmation(
         email=payload.email,
         display_name=payload.display_name,
-        return_to="/",
+        return_to=payload.return_to,
         password_hash=password_hash,
     )
 

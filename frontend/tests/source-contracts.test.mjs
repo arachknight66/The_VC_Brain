@@ -18,7 +18,7 @@ async function readWorkspaceSource() {
   const files = [
     new URL("../app/product-workspace.tsx", import.meta.url),
     new URL("../features/workspace/types.ts", import.meta.url),
-    new URL("../features/workspace/preferences.tsx", import.meta.url),
+    new URL("../features/workspace/settings-view.tsx", import.meta.url),
     new URL("../features/admin/team-access.tsx", import.meta.url),
     new URL("../features/admin/organization-lifecycle.tsx", import.meta.url),
     new URL("../features/diligence/company-task-editor.tsx", import.meta.url),
@@ -35,7 +35,7 @@ test("defines layered theme and component tokens for the expressive workspace", 
   assert.match(css, /--font-size-body:\s*14px/);
   assert.match(css, /font-size:\s*var\(--font-size-body\)/);
   assert.match(css, /--radius-control:/);
-  assert.match(css, /--button-primary-bg:\s*var\(--primitive-cobalt-600\)/);
+  assert.match(css, /--button-primary-bg:\s*var\(--primitive-ink-900\)/);
   assert.match(css, /\.primary-button\s*\{[^}]*background:\s*var\(--button-primary-bg\)/s);
   assert.match(css, /color-scheme:\s*light;/);
   assert.doesNotMatch(css, /html\[data-theme="dark"\]/);
@@ -44,17 +44,17 @@ test("defines layered theme and component tokens for the expressive workspace", 
 test("declares the multi-provider sign-in boundary for anonymous users", async () => {
   const page = await readFile(new URL("../app/page.tsx", import.meta.url), "utf8");
   const landing = await readFile(new URL("../features/landing/landing-page.tsx", import.meta.url), "utf8");
-  const productTour = await readFile(new URL("../features/landing/product-tour.tsx", import.meta.url), "utf8");
+  const claimSpecimen = await readFile(new URL("../features/landing/claim-specimen.tsx", import.meta.url), "utf8");
   const signInPanel = await readFile(new URL("../features/auth/sign-in-panel.tsx", import.meta.url), "utf8");
-  const landingSurface = `${page}\n${landing}\n${productTour}`;
+  const landingSurface = `${page}\n${landing}\n${claimSpecimen}`;
   assert.match(landingSurface, /The VC Brain/);
   assert.match(landingSurface, /Start a workspace/);
   assert.match(signInPanel, /Continue with Google/);
   assert.match(signInPanel, /Continue with Microsoft/);
   assert.match(signInPanel, /Send magic sign-in link/);
   assert.match(landingSurface, /Illustrative dossier · not live research/);
-  assert.match(page, /api\/auth\/google\/start/);
-  assert.match(page, /api\/auth\/microsoft\/start/);
+  assert.match(signInPanel, /api\/auth\/google\/start/);
+  assert.match(signInPanel, /api\/auth\/microsoft\/start/);
   assert.match(page, /dynamic = "force-dynamic"/);
 });
 
@@ -202,7 +202,7 @@ test("shows outage-aware scheduled watchlist observations and safe source links"
   assert.match(workspace, /Source unavailable/);
   assert.match(workspace, /Refresh stopped by spend limit/);
   assert.match(workspace, /Search provider not configured/);
-  assert.match(workspace, /Checked · no indexed results/);
+  assert.match(workspace, /Checked, no indexed results/);
   assert.match(workspace, /Next \$\{dateLabel\(item\.next_refresh_at\)\}/);
   assert.match(workspace, /safeHref\(result\.url\)/);
   assert.match(api, /LEFT JOIN LATERAL/);
@@ -247,7 +247,6 @@ test("provides attributed, versioned diligence tasks with tenant isolation", asy
   const workspace = await readWorkspaceSource();
   const migration = await readFile(new URL("../../migrations/postgres/0004_company_tasks.sql", import.meta.url), "utf8");
   const api = await readBackendV1Source();
-  assert.match(workspace, /Shared diligence queue/);
   assert.match(workspace, /Add diligence task/);
   assert.match(workspace, /Update \$\{task\.title\} status/);
   assert.match(workspace, /Reload dossier/);

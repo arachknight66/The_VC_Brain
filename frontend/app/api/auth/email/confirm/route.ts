@@ -6,6 +6,7 @@ import {
   REGISTRATION_BINDING_COOKIE,
   setAppSessionCookie,
 } from "../../../../auth-session";
+import { authFailureUrl } from "../../../../auth-errors";
 import { safeRelativeReturnPath } from "../../../../google-auth";
 
 export async function GET(request: Request) {
@@ -13,9 +14,7 @@ export async function GET(request: Request) {
   const token = requestUrl.searchParams.get("token")?.trim() || "";
   const returnTo = safeRelativeReturnPath(requestUrl.searchParams.get("return_to"));
   if (!token) {
-    const fallback = new URL("/", requestUrl.origin);
-    fallback.searchParams.set("auth_error", "Missing confirmation token");
-    return Response.redirect(fallback);
+    return Response.redirect(authFailureUrl(requestUrl.origin, "confirmation_invalid", returnTo));
   }
   const jar = await cookies();
   const result = await callBackendAuth("/api/v1/auth/register/confirm", {
@@ -23,12 +22,8 @@ export async function GET(request: Request) {
     binding: jar.get(REGISTRATION_BINDING_COOKIE)?.value || null,
   });
   if (!result.ok) {
-    const fallback = new URL("/", requestUrl.origin);
-    fallback.searchParams.set(
-      "auth_error",
-      typeof result.data.detail === "string" ? result.data.detail : "This confirmation link is invalid or has expired",
-    );
-    return Response.redirect(fallback);
+    const code = result.status >= 500 ? "service_unavailable" : "confirmation_invalid";
+    return Response.redirect(authFailureUrl(requestUrl.origin, code, returnTo));
   }
   const user = result.data.user as { email: string; display_name: string; full_name?: string };
   const session = await createAppSession(

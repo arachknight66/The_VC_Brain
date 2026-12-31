@@ -1,3 +1,4 @@
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
 const port = Number(process.env.PLAYWRIGHT_PORT || 3187);
@@ -8,7 +9,17 @@ export default defineConfig({
   fullyParallel: true,
   retries: process.env.CI ? 1 : 0,
   reporter: "list",
-  use: { ...devices["Desktop Chrome"], baseURL, trace: "retain-on-failure" },
+  use: {
+    ...devices["Desktop Chrome"],
+    baseURL,
+    trace: "retain-on-failure",
+    // Reference images only match when every machine draws text the same way. Headless Chromium hints
+    // glyphs fully unless told otherwise, whatever fontconfig says; e2e/fonts.conf covers the smoothing.
+    launchOptions: {
+      args: ["--font-render-hinting=none"],
+      env: { ...process.env, FONTCONFIG_FILE: path.resolve("e2e/fonts.conf") } as Record<string, string>,
+    },
+  },
   webServer: {
     command: `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
     url: baseURL,

@@ -1,264 +1,126 @@
-"use client";
-
-import { useState } from "react";
-import { ArrowRight, Check, ShieldCheck } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
-import { AuthModal } from "../auth/auth-modal";
-import type { AuthMode } from "../auth/sign-in-panel";
-import { BrandMark } from "../workspace/brand-mark";
-import {
-  BentoSection,
-  ComparisonSection,
-  FaqSection,
-  PersonaSection,
-  PricingSection,
-  SecurityArchitectureSection,
-} from "./landing-sections";
-import { ProductTour } from "./product-tour";
+import { SiteFooter, SiteHeader } from "../system/site-chrome";
+import { ClaimSpecimen } from "./claim-specimen";
+import { FAQ_ITEMS, PRICING_TIERS } from "./landing-data";
+import workspaceImage from "./workspace.png";
 import styles from "./landing-page.module.css";
 
-export function LandingPage({
-  googleHref,
-  microsoftHref,
-  microsoftEnabled,
-  authError,
-}: {
-  googleHref: string;
-  microsoftHref: string;
-  microsoftEnabled: boolean;
-  authError?: string;
-}) {
-  const [authModalOpen, setAuthModalOpen] = useState(Boolean(authError));
-  const [authMode, setAuthMode] = useState<AuthMode>(authError ? "signin" : "magic");
-  const [selectedPlan, setSelectedPlan] = useState<string | null>(null);
+const signUp = "/login?mode=signup";
 
-  const openAuth = (mode: AuthMode, plan: string | null = null) => {
-    setAuthMode(mode);
-    setSelectedPlan(plan);
-    setAuthModalOpen(true);
-  };
+const STATEMENTS = [
+  { who: "The founder says", what: "“Payback reaches 14 months.”", rule: "An assertion. It stays marked as one until something else supports it." },
+  { who: "The source shows", what: "A registry entry listing 42 sites.", rule: "An observation, kept with its excerpt, its address and the date it was read." },
+  { who: "The model infers", what: "Growth probably depends on two utilities.", rule: "A hypothesis, labelled with the model’s own confidence, which is not evidence." },
+  { who: "The partners decide", what: "Continue diligence.", rule: "A judgement with a name, a reason and a date. It can’t be edited afterwards." },
+];
 
+const SAFEGUARDS = [
+  { title: "Your workspace is separate", body: "The database itself refuses reads across organizations, on every table that holds your research." },
+  { title: "AI is off until you turn it on", body: "An administrator sets daily and monthly limits. Work stops at the limit, and the record waits for you." },
+  { title: "You can leave with everything", body: "Export the whole workspace as a ZIP, or delete it, with seven days to change your mind." },
+];
+
+export function LandingPage() {
   return (
-    <div className={`landing-shell ${styles.page}`}>
-      {/* Sticky Crisp White Product Header */}
-      <header className={styles.topbar}>
-        <div className={styles.topbarInner}>
-          <a className={styles.brand} href="#top">
-            <span className={styles.brandBadge}>
-              <BrandMark size={28} />
-            </span>
-            <span>The VC Brain</span>
-          </a>
-
-          <nav className={styles.nav} aria-label="Primary navigation">
-            <a href="#product-tour">Interactive Tour</a>
-            <a href="#product">Capabilities</a>
-            <a href="#use-cases">Use Cases</a>
-            <a href="#security">Security</a>
-            <a href="#plans">Pricing</a>
-            <a href="#faq">FAQ</a>
-          </nav>
-
-          <div className={styles.navActions}>
-            <button
-              type="button"
-              className={styles.navSignIn}
-              onClick={() => openAuth("signin")}
-            >
-              Sign in
-            </button>
-            <button
-              type="button"
-              className={`primary-button ${styles.navCta}`}
-              onClick={() => openAuth("signup")}
-            >
-              Start a workspace
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main id="top">
-        {/* Light-First Crisp Fintech Hero + Full-Application Interactive Tour */}
-        <section className={styles.heroBand}>
-          <div className={styles.container}>
-            <div className={styles.heroHeader}>
-              <div className={styles.heroKicker}>
-                <ShieldCheck size={14} strokeWidth={2} />
-                <span>Evidence-grounded venture diligence · Built for confidential deal flow</span>
-              </div>
-
-              <h1 className={styles.heroHeadline}>
-                Venture diligence where every claim keeps its source
-              </h1>
-
-              <p className={styles.heroSubhead}>
-                Turn raw sourcing signals and 50-page pitch decks into verified claim ledgers, cited Investor Chat, conflict-safe IC memos, and an append-only committee archive — in one private fund workspace.
-              </p>
-
-              <div className={styles.heroActions}>
-                <button
-                  type="button"
-                  className={`primary-button ${styles.heroPrimary}`}
-                  onClick={() => openAuth("signup")}
-                >
-                  <span>Start a workspace</span>
-                  <ArrowRight size={16} strokeWidth={2} />
-                </button>
-                <a className={`secondary-button ${styles.heroSecondary}`} href="#product-tour">
-                  Explore interactive tour
-                </a>
-              </div>
-
-              <ul className={styles.proofStrip} aria-label="Platform guarantees">
-                <li>
-                  <Check size={14} strokeWidth={2.4} />
-                  <span>Free tier · No card required</span>
-                </li>
-                <li>
-                  <Check size={14} strokeWidth={2.4} />
-                  <span>50-page isolated PDF OCR</span>
-                </li>
-                <li>
-                  <Check size={14} strokeWidth={2.4} />
-                  <span>Zero forced AI buy/pass verdicts</span>
-                </li>
-                <li>
-                  <Check size={14} strokeWidth={2.4} />
-                  <span>Hard daily &amp; monthly AI USD caps</span>
-                </li>
-              </ul>
+    <div className={`site-page landing-shell ${styles.landing}`}>
+      <a className="skip-link" href="#main">Skip to content</a>
+      <SiteHeader
+        nav={<>
+          <a href="#how">How it works</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#pricing">Pricing</a>
+          <a href="#questions">Questions</a>
+        </>}
+        actions={<>
+          <Link className="secondary-button" href="/login">Sign in</Link>
+          <Link className={`primary-button ${styles.headerCta}`} href={signUp}>Start a workspace</Link>
+        </>}
+      />
+      <main id="main">
+        <section className={`site-wrap ${styles.hero}`}>
+          <h1>Venture diligence where every claim keeps its source</h1>
+          <div className={styles.heroSide}>
+            <p>Upload a pitch deck. The VC Brain lists what the founder claims, checks each claim against sources you can open, and shows what nobody has verified yet.</p>
+            <div className="status-actions">
+              <Link className={`primary-button ${styles.large}`} href={signUp}>Start a workspace</Link>
+              <span className={styles.aside}>Free, and no card needed.</span>
             </div>
+          </div>
+        </section>
+        <section className="site-wrap" aria-label="An example claim check">
+          <ClaimSpecimen />
+        </section>
 
-            {/* Full-Application Interactive Desktop Product Tour */}
-            <ProductTour />
+        <section className={`site-wrap ${styles.section}`} id="how">
+          <h2>Four kinds of statement, never mixed up</h2>
+          <p className={styles.sectionLede}>Most bad diligence is a guess that got written down as a fact. Every line in a company record says which kind it is.</p>
+          <dl className={styles.statements}>
+            {STATEMENTS.map((item) => (
+              <div key={item.who}>
+                <dt>{item.who}</dt>
+                <dd className={styles.example}>{item.what}</dd>
+                <dd>{item.rule}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        <section className={styles.band}>
+          <div className="site-wrap">
+            <h2>One record per company, shared by the whole team</h2>
+            <p className={styles.sectionLede}>Claims, notes, tasks, ratings and partner decisions stay together, from the first signal to the committee vote.</p>
+            <Image className={styles.shot} src={workspaceImage} alt="A company record in The VC Brain, with the company list on the left and the claims from its deck on the right" sizes="(max-width: 1200px) 100vw, 1136px" placeholder="blur" />
+            <p className={styles.caption}>The product, showing invented companies.</p>
           </div>
         </section>
 
-        {/* Before vs. After Deal Stack Contrast */}
-        <ComparisonSection />
+        <section className={`site-wrap ${styles.section} ${styles.split}`} id="privacy">
+          <h2>Built for material you can’t afford to leak</h2>
+          <div className={styles.safeguards}>
+            {SAFEGUARDS.map((item) => <div key={item.title}><h3>{item.title}</h3><p>{item.body}</p></div>)}
+            <p><Link className="text-button" href="/legal/subprocessors">See every company that processes data for us</Link></p>
+          </div>
+        </section>
 
-        {/* 6-Tile Capability Bento (Light + Dark Obsidian Highlights) */}
-        <BentoSection />
+        <section className={`site-wrap ${styles.section}`} id="pricing">
+          <h2>Pricing</h2>
+          <p className={styles.sectionLede}>Only the free plan is open during the preview. Paid plans take requests, and nobody is charged yet.</p>
+          <div className="table-scroll">
+            <table className={`plain-table ${styles.pricing}`}>
+              <thead><tr><th scope="col">Plan</th><th scope="col">Price</th><th scope="col">Seats</th><th scope="col">Evaluations a month</th><th scope="col">Deck storage</th><th scope="col">AI limit a month</th><td /></tr></thead>
+              <tbody>
+                {PRICING_TIERS.map((tier) => (
+                  <tr key={tier.id}>
+                    <th scope="row">{tier.name}<small>{tier.tagline}</small></th>
+                    <td data-label="Price"><span><strong>{tier.price}</strong><small>{tier.priceNote}</small></span></td>
+                    <td data-label="Seats">{tier.seats}</td>
+                    <td data-label="Evaluations a month">{tier.evaluations}</td>
+                    <td data-label="Deck storage">{tier.storage}</td>
+                    <td data-label="AI limit a month">{tier.aiCap}</td>
+                    <td><Link className={tier.id === "free" ? "primary-button" : "secondary-button"} href={tier.id === "free" ? signUp : `${signUp}&plan=${tier.id}`}>{tier.ctaLabel}</Link></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-        {/* Interactive Role / Persona Switcher */}
-        <PersonaSection onStart={(plan) => openAuth("signup", plan ?? null)} />
+        <section className={`site-wrap ${styles.section} ${styles.split}`} id="questions">
+          <h2>Questions</h2>
+          <div className={styles.faq}>
+            {FAQ_ITEMS.map((item) => <details key={item.q}><summary>{item.q}</summary><p>{item.a}</p></details>)}
+          </div>
+        </section>
 
-        {/* Full-Bleed Dark Obsidian Security & FinOps Architecture */}
-        <SecurityArchitectureSection />
-
-        {/* Interactive 4-Tier SaaS Pricing + Comparison Matrix */}
-        <PricingSection
-          onSelectTier={(tierName) =>
-            openAuth("signup", tierName === "Free" ? null : tierName)
-          }
-        />
-
-        {/* Investor-Grade FAQ Accordion */}
-        <FaqSection />
-
-        {/* High-Contrast Closing CTA Band */}
-        <section className={styles.closingBand} aria-labelledby="closing-cta-title">
-          <div className={styles.container}>
-            <div className={styles.closingCard}>
-              <div className={styles.closingCopy}>
-                <span className={styles.eyebrowDark}>Ready for Monday IC</span>
-                <h2 id="closing-cta-title">
-                  Turn every pitch deck into an auditable investment record
-                </h2>
-                <p>
-                  Provision a tenant-isolated workspace in under a minute. Start free with zero invented sample companies, invite partners with email-matched links, and export full IC packets whenever you need them.
-                </p>
-              </div>
-              <div className={styles.closingActions}>
-                <button
-                  type="button"
-                  className={`primary-button ${styles.closingPrimary}`}
-                  onClick={() => openAuth("signup")}
-                >
-                  <span>Start a workspace</span>
-                  <ArrowRight size={16} strokeWidth={2} />
-                </button>
-                <Link href="/login" className={styles.closingSecondary}>
-                  Sign in to existing fund
-                </Link>
-              </div>
-            </div>
+        <section className={styles.close}>
+          <div className="site-wrap">
+            <h2>Try it on the next deck you receive</h2>
+            <Link className={`primary-button ${styles.large}`} href={signUp}>Start a workspace</Link>
           </div>
         </section>
       </main>
-
-      {/* Full Multi-Column Product Footer */}
-      <footer className={styles.footer}>
-        <div className={styles.container}>
-          <div className={styles.footerGrid}>
-            <div className={styles.footerBrandCol}>
-              <a className={styles.footerBrand} href="#top">
-                <span className={styles.footerBrandBadge}>
-                  <BrandMark size={26} />
-                </span>
-                <span>The VC Brain</span>
-              </a>
-              <p>
-                Evidence-grounded venture sourcing, pitch-deck diligence, Investor Chat, and IC governance for solo angels, funds, and corporate venture desks.
-              </p>
-              <span className={styles.footerStatus}>
-                <span className={styles.footerStatusDot} />
-                Private Fund Isolation · Public Preview
-              </span>
-            </div>
-
-            <div className={styles.footerCol}>
-              <h4>Product</h4>
-              <a href="#product-tour">Interactive Tour</a>
-              <a href="#product">NL &amp; Semantic Search</a>
-              <a href="#product">Deck OCR &amp; Claim Ledger</a>
-              <a href="#product">Grounded Investor Chat</a>
-              <a href="#product">Watchlists &amp; Slack Alerts</a>
-            </div>
-
-            <div className={styles.footerCol}>
-              <h4>Solutions</h4>
-              <a href="#use-cases">Solo Angels &amp; Scouts</a>
-              <a href="#use-cases">Multi-Partner VC Funds</a>
-              <a href="#use-cases">Corporate VC &amp; Institutional</a>
-              <a href="#workflow">Before vs. After IC Stack</a>
-            </div>
-
-            <div className={styles.footerCol}>
-              <h4>Resources &amp; Legal</h4>
-              <a href="#security">Security &amp; Confidentiality</a>
-              <a href="#plans">Pricing &amp; Tier Limits</a>
-              <a href="#faq">FAQ</a>
-              <Link href="/login">Sign in</Link>
-              <Link href="/legal/terms">Terms of Service</Link>
-              <Link href="/legal/privacy">Privacy &amp; GDPR</Link>
-              <Link href="/legal/subprocessors">Subprocessors</Link>
-            </div>
-          </div>
-
-          <div className={styles.footerBottom}>
-            <span>© {new Date().getFullYear()} The VC Brain. Built for verifiable venture diligence.</span>
-            <div className={styles.footerLegalInline}>
-              <Link href="/legal/terms">Terms</Link>
-              <Link href="/legal/privacy">Privacy</Link>
-              <Link href="/legal/subprocessors">Subprocessors</Link>
-            </div>
-          </div>
-        </div>
-      </footer>
-
-      {/* Accessible Sign-In / Create Account Modal */}
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        googleHref={googleHref}
-        microsoftHref={microsoftHref}
-        microsoftEnabled={microsoftEnabled}
-        initialMode={authMode}
-        selectedPlan={selectedPlan}
-        authError={authError}
-      />
+      <SiteFooter />
     </div>
   );
 }

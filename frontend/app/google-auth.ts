@@ -1,6 +1,8 @@
 import { cookies } from "next/headers";
 import { createRemoteJWKSet, jwtVerify, SignJWT } from "jose";
 
+export { safeRelativeReturnPath } from "./return-path";
+
 export type GoogleUser = {
   displayName: string;
   email: string;
@@ -53,18 +55,6 @@ export function googleOAuthConfigured() {
       sessionSecret() &&
       membershipPolicyConfigured,
   );
-}
-
-export function safeRelativeReturnPath(value: string | null | undefined) {
-  if (!value?.startsWith("/") || value.startsWith("//")) return "/";
-  try {
-    const url = new URL(value, "https://app.local");
-    if (url.origin !== "https://app.local") return "/";
-    if (url.pathname.startsWith("/api/auth/")) return "/";
-    return `${url.pathname}${url.search}${url.hash}`;
-  } catch {
-    return "/";
-  }
 }
 
 export function randomBase64Url(bytes = 32) {

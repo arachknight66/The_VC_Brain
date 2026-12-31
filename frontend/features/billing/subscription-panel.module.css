@@ -1,271 +1,139 @@
-.trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 65;
-  display: grid;
-  place-items: center;
-  padding: var(--space-4);
-  background: rgba(12, 14, 16, 0.56);
-  backdrop-filter: blur(4px);
-}
-
-.sheet {
-  width: min(960px, 100%);
-  max-height: 90vh;
-  overflow-y: auto;
-  border-radius: var(--radius-dialog);
-  background: var(--color-surface-raised);
-  border: 1px solid var(--color-border-subtle);
-  padding: var(--space-6);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  box-shadow: var(--shadow-lg);
-}
-
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.header h2 {
-  margin: var(--space-1) 0 0;
-  font-size: 22px;
-  font-weight: 500;
-}
-
-.notice {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-subtle);
-  border: 1px solid var(--color-border-subtle);
-  font-size: 13px;
-}
-
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px var(--space-2);
-  border-radius: var(--radius-xs);
-  font-family: var(--typeface-mono);
-  font-size: 12px;
-  font-weight: 500;
-  background: var(--color-accent-subtle);
-  color: var(--color-accent);
-}
-
 .usageGrid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--space-5) var(--space-8);
+  padding-block: var(--space-2) var(--space-4);
 }
 
 .usageCard {
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  border: 1px solid var(--color-border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
+  display: grid;
+  gap: var(--space-1);
 }
 
 .usageCard span {
-  font-size: 12px;
-  font-weight: 400;
   color: var(--color-text-secondary);
+  font-size: var(--font-size-small);
 }
 
 .usageCard strong {
-  font-family: var(--typeface-mono);
-  font-size: 16px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--color-text-primary);
+  font-size: 18px;
 }
 
 .meter {
   height: 4px;
-  border-radius: 4px;
-  background: var(--color-surface-subtle);
+  margin-top: var(--space-1);
+  border-radius: 2px;
+  background: var(--primitive-grey-200);
   overflow: hidden;
 }
 
 .meterFill {
   height: 100%;
-  background: var(--color-accent);
-  border-radius: 4px;
+  background: var(--color-text-primary);
 }
 
-.planGrid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-
-.planCard {
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--card-bg);
-  border: 1px solid var(--color-border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-}
-
-.planCardActive {
-  border-color: var(--color-accent);
-}
-
-.planHead {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.planHead h3 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 500;
-}
-
-.price {
-  font-family: var(--typeface-mono);
-  font-size: 24px;
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-}
-
-.price small {
-  font-family: var(--typeface-sans);
-  font-size: 12px;
+.plans th small {
+  display: block;
+  max-width: 34ch;
+  color: var(--color-text-tertiary);
+  font-size: var(--font-size-small);
   font-weight: 400;
-  color: var(--color-text-secondary);
 }
 
-.tagline {
-  margin: 0;
-  font-size: 13px;
-  color: var(--color-text-secondary);
-  line-height: 1.45;
-  min-height: 36px;
+.plans td:last-child {
+  padding-right: 0;
+  text-align: right;
 }
 
-.featureList {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  font-size: 13px;
-  color: var(--color-text-primary);
-  flex: 1;
-}
-
-.featureList li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.featureList svg {
-  flex: none;
-  color: var(--color-accent);
+.plans tbody td,
+.plans tbody th {
+  vertical-align: middle;
 }
 
 .requestForm {
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  background: var(--color-surface-subtle);
-  border: 1px solid var(--color-border-subtle);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
+  padding-top: var(--space-6);
+  border-top: 1px solid var(--color-border-subtle);
+}
+
+.requestForm textarea {
+  padding-block: var(--space-2);
 }
 
 .requestGrid {
   display: grid;
-  grid-template-columns: 180px minmax(0, 1fr);
-  gap: var(--space-3);
-}
-
-.requestForm label {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.requestForm input,
-.requestForm textarea {
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  border: 1px solid var(--color-border-subtle);
-  background: var(--color-surface-raised);
-  color: var(--color-text-primary);
-  font: inherit;
-}
-
-.billingPlaceholder {
-  padding: var(--space-4);
-  border-radius: var(--radius-card);
-  border: 1px dashed var(--color-border-subtle);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
   gap: var(--space-4);
-  flex-wrap: wrap;
-  font-size: 13px;
-  color: var(--color-text-secondary);
 }
 
 .requestsHistory {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  font-size: 13px;
+  display: grid;
+  gap: 0;
+}
+
+.requestsHistory h3 {
+  margin-bottom: var(--space-2);
 }
 
 .requestRow {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  background: var(--card-bg);
-  border: 1px solid var(--color-border-subtle);
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--color-border-subtle);
 }
 
-@media (max-width: 900px) {
-  .usageGrid,
-  .planGrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .requestGrid {
-    grid-template-columns: 1fr;
-  }
+.requestRow strong {
+  font-weight: 500;
 }
 
-@media (max-width: 560px) {
-  .usageGrid,
-  .planGrid {
-    grid-template-columns: 1fr;
+.requestRow > span:last-child {
+  color: var(--color-text-tertiary);
+}
+
+@media (max-width: 720px) {
+  .plans thead {
+    display: none;
+  }
+
+  .plans,
+  .plans tbody,
+  .plans tr,
+  .plans tbody th {
+    display: block;
+    width: 100%;
+  }
+
+  .plans tr {
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+  }
+
+  .plans tbody th,
+  .plans tbody td {
+    height: auto;
+    padding: 2px 0;
+    border: 0;
+  }
+
+  .plans tbody td {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-4);
+    text-align: right;
+  }
+
+  .plans tbody td::before {
+    content: attr(data-label);
+    color: var(--color-text-tertiary);
+  }
+
+  .plans tbody td:last-child {
+    display: block;
+    padding-top: var(--space-2);
+    text-align: left;
+  }
+
+  .plans tbody td:last-child::before {
+    content: none;
   }
 }

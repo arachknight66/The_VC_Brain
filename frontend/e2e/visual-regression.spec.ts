@@ -8,11 +8,10 @@ test.use({
 
 const organization = { id: "org-visual", name: "Northstar Ventures" };
 
-async function prepareWorkspace(page: Page, theme: "light" | "dark", density: "comfortable" | "compact", failCompanySearch = false) {
-  await page.addInitScript(({ theme, density }) => {
-    localStorage.setItem("vc-brain-theme", theme);
+async function prepareWorkspace(page: Page, density: "comfortable" | "compact", failCompanySearch = false) {
+  await page.addInitScript(({ density }) => {
     localStorage.setItem("vc-brain-density", density);
-  }, { theme, density });
+  }, { density });
 
   await page.route("**/api/organizations**", (route) => route.fulfill({
     json: { organization, organizations: [organization], role: "admin" },
@@ -50,7 +49,6 @@ async function capture(page: Page, name: string) {
   await expect(page.locator(".product-shell")).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect(page.locator(".product-shell")).toHaveAttribute("data-density", /comfortable|compact/);
-  await expect(page.locator("html")).toHaveAttribute("data-theme", /light|dark/);
   await expect(page).toHaveScreenshot(`${name}.png`, {
     fullPage: true,
     animations: "disabled",
@@ -60,37 +58,25 @@ async function capture(page: Page, name: string) {
 }
 
 test("empty workspace visual baseline · light · comfortable", async ({ page }) => {
-  await prepareWorkspace(page, "light", "comfortable");
+  await prepareWorkspace(page, "comfortable");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Start with one company you’re curious about." })).toBeVisible();
   await capture(page, "empty-workspace-light-comfortable");
 });
 
 test("empty workspace visual baseline · light · compact", async ({ page }) => {
-  await prepareWorkspace(page, "light", "compact");
+  await prepareWorkspace(page, "compact");
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Start with one company you’re curious about." })).toBeVisible();
   await capture(page, "empty-workspace-light-compact");
 });
 
-test("empty workspace visual baseline · dark · comfortable", async ({ page }) => {
-  await prepareWorkspace(page, "dark", "comfortable");
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Start with one company you’re curious about." })).toBeVisible();
-  await capture(page, "empty-workspace-dark-comfortable");
-});
-
-test("empty workspace visual baseline · dark · compact", async ({ page }) => {
-  await prepareWorkspace(page, "dark", "compact");
-  await page.goto("/");
-  await expect(page.getByRole("heading", { name: "Start with one company you’re curious about." })).toBeVisible();
-  await capture(page, "empty-workspace-dark-compact");
-});
-
 test("company search API failure is visible", async ({ page }) => {
-  await prepareWorkspace(page, "light", "comfortable", true);
+  await prepareWorkspace(page, "comfortable", true);
   await page.goto("/");
   await expect(page.locator(".product-error[role=alert]")).toContainText("Company search is temporarily unavailable.");
+  // A failed request must not be reported as an empty pipeline.
+  await expect(page.getByText(/0 companies/)).toHaveCount(0);
   await capture(page, "workspace-api-failure");
 });
 
@@ -135,9 +121,6 @@ test("login page visual baseline · light", async ({ browser }) => {
 });
 
 test("onboarding wizard visual baseline · light", async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem("vc-brain-theme", "light");
-  });
   await page.route("**/api/organizations**", (route) => route.fulfill({
     status: 403,
     json: { error: "no_membership", organizations: [] },

@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { Activity } from "lucide-react";
 
 type NotificationStatus = {
   notification_id: string;
@@ -14,17 +13,15 @@ type NotificationStatus = {
 };
 type OrganizationRole = "admin" | "member" | "viewer" | "";
 type ReadResponse = (response: Response) => Promise<unknown>;
-type DetailsToggle = (event: FormEvent<HTMLDetailsElement>) => void;
 
 function asRecord(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" ? value as Record<string, unknown> : {};
 }
 
-export function ProductSlackNotifications({ organizationId, role, readResponse, onToggle }: {
+export function ProductSlackNotifications({ organizationId, role, readResponse }: {
   organizationId: string;
   role: OrganizationRole;
   readResponse: ReadResponse;
-  onToggle: DetailsToggle;
 }) {
   const [webhook, setWebhook] = useState("");
   const [configured, setConfigured] = useState(false);
@@ -131,12 +128,14 @@ export function ProductSlackNotifications({ organizationId, role, readResponse, 
 
   const failed = notifications.filter((item) => item.status === "failed");
   const pending = notifications.filter((item) => item.status === "queued" || item.status === "delivering");
-  return <details className="product-slack" onToggle={onToggle}><summary><Activity size={15} /> Alerts{failed.length > 0 && <span className="alert-count">{failed.length}</span>}</summary><section>
-    <strong>Monitoring notifications</strong><small>Slack receives minimal metadata and a private dossier deep link. Source excerpts stay in VC Brain.</small>
+  return <section className="settings-section product-slack" aria-label="Slack alerts">
+    <header><div><h2>Slack alerts</h2><p>Slack gets the company name, what changed and a private link. Source excerpts stay in The VC Brain.</p></div></header>
+    {role !== "admin" && <p>An administrator connects the Slack channel for this workspace.</p>}
+    {role !== "admin" && failed.length === 0 && pending.length === 0 && <p>No alerts are waiting or failed.</p>}
     {role === "admin" && (configured ? <div className="slack-configured"><span>Slack webhook configured</span><button type="button" className="secondary-button" disabled={busy} onClick={() => void remove()}>Remove</button></div> : <form onSubmit={(event) => void save(event)}><label>Slack incoming webhook<input required type="url" maxLength={512} value={webhook} onChange={(event) => setWebhook(event.target.value)} placeholder="https://hooks.slack.com/services/…" autoComplete="off" /></label><button className="primary-button" disabled={busy || !webhook.trim()}>{busy ? "Saving…" : "Configure Slack"}</button></form>)}
-    {failed.map((item) => <div className="slack-delivery-status failed" key={item.notification_id}><span><strong>Delivery failed</strong><small>{item.failure_code || "unknown_error"} · {item.attempts} attempts</small></span>{role === "admin" && configured && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry(item.notification_id)}>Retry</button>}</div>)}
+    {failed.map((item) => <div className="slack-delivery-status failed" key={item.notification_id}><span><strong>Delivery failed</strong><small>{(item.failure_code || "unknown error").replaceAll("_", " ")}, {item.attempts} attempts</small></span>{role === "admin" && configured && <button type="button" className="secondary-button" disabled={busy} onClick={() => void retry(item.notification_id)}>Retry</button>}</div>)}
     {pending.length > 0 && <small role="status">{pending.length} notification{pending.length === 1 ? "" : "s"} queued or delivering.</small>}
     {message && <small className={message.includes("failed") || message.includes("could not") || message.includes("unavailable") ? "invite-popover-error" : "budget-success"} role="status">{message}</small>}
     {message.includes("Delivery status could not be refreshed") && <button type="button" className="text-button" disabled={busy} onClick={() => void refresh()}>{busy ? "Refreshing…" : "Refresh status"}</button>}
-  </section></details>;
+  </section>;
 }

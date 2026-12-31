@@ -111,11 +111,10 @@ export function InvestorChat({
     <section className={styles.panel} aria-label="Grounded Investor Chat">
       <header className={styles.header}>
         <div>
-          <span className="section-kicker">Evidence-grounded Q&amp;A</span>
-          <h4>
+          <h3>
             <MessageSquareText size={16} strokeWidth={1.5} style={{ verticalAlign: "middle", marginRight: 8 }} />
             Investor Chat <span>({messages.length})</span>
-          </h4>
+          </h3>
         </div>
         <small>Shared with this organization · never gives yes/no verdicts</small>
       </header>

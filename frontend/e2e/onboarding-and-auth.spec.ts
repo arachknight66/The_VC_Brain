@@ -63,49 +63,48 @@ test("self-serve onboarding creates a new organization workspace and lands in th
   await page.getByRole("button", { name: /Solo Investor/ }).click();
   await page.getByRole("button", { name: "Create workspace" }).click();
 
-  await expect(page.getByText("Aurora Seed Ventures · private research")).toBeVisible();
+  await expect(page.getByText("Aurora Seed Ventures")).toBeVisible();
 });
 
-test("anonymous landing page renders interactive dossier preview, workflow, plans, and auth options", async ({ browser }) => {
+test("anonymous landing page shows a labelled example claim, plans, and a working path to sign in", async ({ browser }) => {
   const context = await browser.newContext({
     extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" },
   });
   const page = await context.newPage();
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Venture diligence where every claim keeps its source" })).toBeVisible();
-  await expect(page.getByText("Illustrative dossier · not live research")).toBeVisible();
+  await expect(page.getByText(/Illustrative dossier · not live research/)).toBeVisible();
 
-  const dossierTabs = page.getByRole("tablist", { name: "Dossier views" });
-  await dossierTabs.getByRole("tab", { name: /Signal sourcing/ }).click();
-  await expect(page.getByText("4 automated scanners · live triage")).toBeVisible();
-  await dossierTabs.getByRole("tab", { name: /Investor Chat/ }).click();
-  await expect(page.getByText("Zero forced verdict", { exact: true })).toBeVisible();
-  await dossierTabs.getByRole("tab", { name: /Decision Lab/ }).click();
-  await expect(page.getByLabel("Conviction weight")).toBeVisible();
-  await dossierTabs.getByRole("tab", { name: /IC memo/ }).click();
-  await expect(page.getByText("Investment Committee Memo · v3")).toBeVisible();
+  const claims = page.getByRole("group", { name: "Claims found in the deck" }).getByRole("button");
+  expect(await claims.count()).toBeGreaterThan(1);
+  await claims.nth(1).click();
+  await expect(claims.nth(1)).toHaveAttribute("aria-pressed", "true");
+  await expect(claims.first()).toHaveAttribute("aria-pressed", "false");
 
-  await expect(page.getByRole("heading", { name: "Transparent workspace tiers" })).toBeVisible();
-  await page.getByRole("button", { name: "Monthly preview" }).click();
+  await expect(page.getByRole("heading", { name: "Pricing" })).toBeVisible();
   await expect(page.getByText("$99")).toBeVisible();
+  await expect(page.getByText(/nobody is charged yet/)).toBeVisible();
 
-  await page.getByRole("banner").getByRole("button", { name: "Sign in" }).click();
-  const authDialog = page.getByRole("dialog", { name: "Sign in to The VC Brain" });
-  await expect(authDialog).toBeVisible();
-  await expect(authDialog.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
-  await expect(authDialog.getByRole("button", { name: "Magic link", exact: true })).toBeVisible();
-  await expect(authDialog.getByRole("button", { name: "Sign in", exact: true })).toBeVisible();
-  await expect(authDialog.getByRole("button", { name: "Create account", exact: true })).toBeVisible();
-  await authDialog.getByRole("button", { name: "Create account", exact: true }).click();
-  await expect(authDialog.getByLabel("Full name")).toBeVisible();
-  await expect(authDialog.getByLabel("Work email")).toBeVisible();
-  await expect(authDialog.getByLabel("Password")).toBeVisible();
-  await authDialog.getByRole("button", { name: "Close sign-in dialog" }).click();
-  await expect(authDialog).toHaveCount(0);
-
-  await page.goto("/login");
+  await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: "Sign in to your workspace" })).toBeVisible();
   await expect(page.getByRole("link", { name: /Continue with Google/ })).toBeVisible();
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByLabel("Full name")).toBeVisible();
+  await expect(page.getByLabel("Work email")).toBeVisible();
+  await expect(page.getByLabel("Password")).toBeVisible();
+  await context.close();
+});
+
+test("a wrong address shows the not-found page with a way back", async ({ browser }) => {
+  const context = await browser.newContext({ extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" } });
+  const page = await context.newPage();
+  const response = await page.goto("/reports/does-not-exist");
+  expect(response?.status()).toBe(404);
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { level: 1 })).toBeVisible();
+  await main.getByRole("link").first().click();
+  await expect(page).not.toHaveURL(/does-not-exist/);
   await context.close();
 });
 
@@ -213,7 +212,7 @@ test("multi-step onboarding supports thesis setup, teammate invites, and workspa
   await expect(page.getByText("partner@meridian.vc")).toBeVisible();
 
   await page.getByRole("button", { name: "Open workspace" }).click();
-  await expect(page.getByText("Meridian Deep Tech · private research")).toBeVisible();
+  await expect(page.getByText("Meridian Deep Tech")).toBeVisible();
 });
 
 test("cold-start wake-up banner appears on 503 service_waking_up and recovers automatically", async ({ page }) => {
@@ -248,6 +247,6 @@ test("cold-start wake-up banner appears on 503 service_waking_up and recovers au
   });
 
   await page.goto("/");
-  await expect(page.getByText("Waking up workspace engine (~30–60 s)…")).toBeVisible();
-  await expect(page.getByText("Wake Fund · private research")).toBeVisible({ timeout: 6000 });
+  await expect(page.getByText("Starting the service")).toBeVisible();
+  await expect(page.getByText("Wake Fund")).toBeVisible({ timeout: 6000 });
 });

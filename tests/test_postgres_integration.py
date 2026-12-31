@@ -269,6 +269,14 @@ def test_metric_extraction_reads_the_ledger(client, workspace):
     assert workspace.evidence in {item["evidence_id"] for item in response.json()["suggestions"]}
 
 
+def test_company_search_reports_the_saved_pipeline_stage(client, workspace, owner):
+    owner.execute("UPDATE vc_companies SET pipeline_stage='diligence' WHERE id=%s", (workspace.company,))
+    response = client.get("/api/v1/companies/search", params={"q": "Acme"}, headers=workspace.headers)
+    assert response.status_code == 200, response.text
+    stages = {item["company_id"]: item["pipeline_stage"] for item in response.json()["results"]}
+    assert stages == {workspace.company: "diligence"}
+
+
 def test_every_read_route_executes_on_the_real_schema(client, workspace):
     """A read may refuse or find nothing, but it must never crash on its own SQL."""
     values = {

@@ -1,7 +1,6 @@
 "use client";
 
 import { type FormEvent, useCallback, useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
 
 type OperationsOverview = {
   generated_at: string;
@@ -29,15 +28,6 @@ function formatQueueAge(seconds: number): string {
   if (seconds < 3600) return `${Math.floor(seconds / 60)} min`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)} hr`;
   return `${Math.floor(seconds / 86400)} days`;
-}
-
-function closeOtherHeaderPopovers(event: FormEvent<HTMLDetailsElement>) {
-  const current = event.currentTarget;
-  if (!current.open) return;
-  const actions = current.closest(".product-header-actions");
-  actions?.querySelectorAll<HTMLDetailsElement>("details[open]").forEach((popover) => {
-    if (popover !== current && !popover.classList.contains("product-organization-lifecycle")) popover.open = false;
-  });
 }
 
 export function ProductBudget({ organizationId, readResponse }: {
@@ -115,12 +105,34 @@ export function ProductBudget({ organizationId, readResponse }: {
       setMonthly(String(data.monthly_limit_usd ?? monthly));
       setEnabled(Boolean(data.spending_enabled));
       setStorageMb(String((Number(data.storage_limit_bytes ?? 0) / (1024 * 1024)).toFixed(0)));
-      setMessage("Fund-level spend guard saved.");
+      setMessage("Limits saved.");
       void loadOverview();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Budget settings could not be saved.");
     } finally { setBusy(false); }
   };
 
-  return <details className="product-budget" onToggle={closeOtherHeaderPopovers}><summary><ShieldCheck size={15} /> Budget & storage</summary><section><strong>Fund-level spend and storage caps</strong><small>The global operator storage ceiling applies too. Zero disables deck uploads.</small><div className="operations-overview" role="region" aria-label="Operations overview"><div className="operations-overview-heading"><strong>Usage overview</strong><button className="text-button" type="button" onClick={() => void loadOverview()} disabled={overviewBusy}>{overviewBusy ? "Refreshing…" : "Refresh usage"}</button></div>{overviewError && <p className="operations-overview-error" role="alert">{overviewError} <button className="text-button" type="button" onClick={() => void loadOverview()}>Retry</button></p>}{overviewBusy && !overview && <small role="status">Loading queue and usage…</small>}{overview && <div className="operations-overview-grid"><article><span>Queue</span><strong>{overview.queue.queued} queued · {overview.queue.running} running</strong><small>{overview.queue.awaiting_review} awaiting review · oldest {formatQueueAge(overview.queue.oldest_queued_seconds)} · {overview.queue.failed_last_7d} failed in 7 days</small></article><article><span>Provider spend · last 30 days</span><strong>${overview.provider_usage_30d.settled_usd.toFixed(2)} settled</strong><small>${overview.provider_usage_outstanding.reserved_usd.toFixed(2)} currently reserved · {overview.provider_reviews_pending} provider decision{overview.provider_reviews_pending === 1 ? "" : "s"} awaiting review</small></article><article><span>Tracked deck storage</span><strong>{formatStorageBytes(overview.storage.used_bytes)} committed of {formatStorageBytes(overview.storage.limit_bytes)}</strong><small>{formatStorageBytes(overview.storage.reserved_bytes)} reserved · refreshed {new Date(overview.generated_at).toLocaleTimeString()}</small></article></div>}</div><form onSubmit={save}><label>Daily limit · USD<input required type="number" min="0" max="1000000" step="0.01" value={daily} onChange={(event) => setDaily(event.target.value)} /></label><label>Monthly limit · USD<input required type="number" min="0" max="10000000" step="0.01" value={monthly} onChange={(event) => setMonthly(event.target.value)} /></label><label>Private deck storage · MB<input required type="number" min="0" max="9536743" step="1" value={storageMb} onChange={(event) => setStorageMb(event.target.value)} /></label><label className="budget-toggle"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Allow evaluation providers to spend within these caps</label><button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save limits"}</button>{message && <small className={message.includes("saved") ? "budget-success" : "invite-popover-error"} role="status">{message}</small>}</form></section></details>;
+  return <div className="settings-body product-budget">
+    <section className="settings-section" aria-label="Spending and storage limits">
+      <header><div><h2>Spending and storage limits</h2><p>AI and search providers stop when a limit is reached. The platform’s own ceiling applies too. Zero storage turns deck uploads off.</p></div></header>
+      <form onSubmit={save}>
+        <label>Daily limit (USD)<input required type="number" min="0" max="1000000" step="0.01" value={daily} onChange={(event) => setDaily(event.target.value)} /></label>
+        <label>Monthly limit (USD)<input required type="number" min="0" max="10000000" step="0.01" value={monthly} onChange={(event) => setMonthly(event.target.value)} /></label>
+        <label>Private deck storage (MB)<input required type="number" min="0" max="9536743" step="1" value={storageMb} onChange={(event) => setStorageMb(event.target.value)} /></label>
+        <label className="budget-toggle"><input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} /> Allow evaluation providers to spend within these caps</label>
+        <button className="primary-button" disabled={busy}>{busy ? "Saving…" : "Save limits"}</button>
+        {message && <small className={message.includes("saved") ? "budget-success" : "invite-popover-error"} role="status">{message}</small>}
+      </form>
+    </section>
+    <section className="settings-section operations-overview" role="region" aria-label="Operations overview">
+      <header><div><h2>Usage</h2><p>{overview ? `Refreshed at ${new Date(overview.generated_at).toLocaleTimeString()}.` : "What this workspace has used so far."}</p></div><button className="text-button" type="button" onClick={() => void loadOverview()} disabled={overviewBusy}>{overviewBusy ? "Refreshing…" : "Refresh usage"}</button></header>
+      {overviewError && <p className="operations-overview-error" role="alert">{overviewError} <button className="text-button" type="button" onClick={() => void loadOverview()}>Retry</button></p>}
+      {overviewBusy && !overview && <p role="status">Loading queue and usage…</p>}
+      {overview && <div className="operations-overview-grid">
+        <article><span>Queue</span><strong>{overview.queue.queued} queued, {overview.queue.running} running</strong><small>{overview.queue.awaiting_review} awaiting review, {overview.queue.failed_last_7d} failed in 7 days{overview.queue.queued > 0 ? `, oldest waiting ${formatQueueAge(overview.queue.oldest_queued_seconds)}` : ""}</small></article>
+        <article><span>Provider spend, 30 days</span><strong>${overview.provider_usage_30d.settled_usd.toFixed(2)} settled</strong><small>${overview.provider_usage_outstanding.reserved_usd.toFixed(2)} reserved, {overview.provider_reviews_pending} provider decision{overview.provider_reviews_pending === 1 ? "" : "s"} awaiting review</small></article>
+        <article><span>Deck storage</span><strong>{formatStorageBytes(overview.storage.used_bytes)} of {formatStorageBytes(overview.storage.limit_bytes)}</strong><small>{formatStorageBytes(overview.storage.reserved_bytes)} reserved for uploads in progress</small></article>
+      </div>}
+    </section>
+  </div>;
 }

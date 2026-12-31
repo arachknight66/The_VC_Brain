@@ -61,9 +61,10 @@ test("members can update a shared diligence task and viewers can only read its s
 
   await page.goto("/");
   await page.getByRole("textbox", { name: "Search company names" }).fill("Meridian");
-  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await page.getByRole("button", { name: "Filter", exact: true }).click();
   await page.getByRole("button", { name: /Meridian Bio/ }).click();
 
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   const tasks = page.getByRole("region", { name: "Diligence tasks" });
   await expect(tasks).toContainText("Validate design partners");
   const status = tasks.getByLabel("Update Validate design partners status");
@@ -73,6 +74,7 @@ test("members can update a shared diligence task and viewers can only read its s
 
   role = "viewer";
   await page.goto("/?organizationId=org-role-matrix&company=company-role-matrix");
+  await page.getByRole("tab", { name: "Notes and decisions" }).click();
   const viewerTasks = page.getByRole("region", { name: "Diligence tasks" });
   await expect(viewerTasks).toContainText("Validate design partners");
   const viewerStatus = viewerTasks.getByLabel("Update Validate design partners status");
@@ -134,7 +136,8 @@ test("two signed-in sessions compare conflicting diligence task edits before cho
       return route.fulfill({ json: {} });
     });
     await page.goto(`/?organizationId=${organization.id}&company=${company.company_id}`);
-    const tasks = page.getByRole("region", { name: "Diligence tasks" });
+    await page.getByRole("tab", { name: "Notes and decisions" }).click();
+  const tasks = page.getByRole("region", { name: "Diligence tasks" });
     await expect(tasks).toContainText("Validate design partners");
     await tasks.getByRole("button", { name: "Edit task" }).click();
   }
@@ -163,6 +166,7 @@ test("two signed-in sessions compare conflicting diligence task edits before cho
   expect(task.version).toBe(3);
 
   await firstPage.reload();
+  await firstPage.getByRole("tab", { name: "Notes and decisions" }).click();
   await expect(firstPage.getByRole("region", { name: "Diligence tasks" })).toContainText(secondTitle);
   await Promise.all(contexts.map((context) => context.close()));
 });

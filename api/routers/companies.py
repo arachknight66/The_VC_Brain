@@ -131,7 +131,7 @@ def search_companies(
         clauses.append("(updated_at, id) < (%s, %s)")
         params.extend([after_time, after_id])
     params.append(limit + 1)
-    sql_query = f"""SELECT id, name, website_url, sector, stage, geography, updated_at
+    sql_query = f"""SELECT id, name, website_url, sector, stage, geography, updated_at, pipeline_stage
                    FROM vc_companies WHERE {' AND '.join(clauses)}
                    ORDER BY updated_at DESC, id DESC LIMIT %s"""
     try:
@@ -152,7 +152,7 @@ def search_companies(
     return {
         "results": [
             {"company_id": row[0], "name": row[1], "website_url": row[2], "sector": row[3],
-             "stage": row[4], "geography": row[5], "updated_at": row[6]}
+             "stage": row[4], "geography": row[5], "updated_at": row[6], "pipeline_stage": row[7]}
             for row in rows
         ],
         "next_cursor": next_cursor,

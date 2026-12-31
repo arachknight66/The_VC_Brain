@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useState } from "react";
-import { BriefcaseBusiness, Check, Copy, Plus, UserPlus } from "lucide-react";
+import { Check, Copy, Plus, UserPlus } from "lucide-react";
 import { responseData, type Organization } from "./types";
 import styles from "./onboarding-wizard.module.css";
 
@@ -134,8 +134,6 @@ export function OnboardingWizard({
     }
   };
 
-  const activeFundLabel = FUND_OPTIONS.find((item) => item.value === fundType)?.label ?? "VC Fund";
-
   return (
     <section className={styles.card} aria-labelledby="onboarding-title">
       <div className={styles.inkColumn}>
@@ -143,58 +141,36 @@ export function OnboardingWizard({
           <span className={styles.stepCounter}>Step {step} of 3</span>
           <h2 id="onboarding-title">Create your venture workspace</h2>
           <p>
-            Provision a tenant-isolated ledger for decks, claims, and committee votes. You begin as workspace administrator.
+            A private place for your decks, claims and decisions. You’ll be its administrator.
           </p>
-        </div>
-
-        {/* Live workspace preview updating as the investor configures */}
-        <div className={styles.livePreview} aria-label="Workspace configuration preview">
-          <div className={styles.previewHead}>
-            <strong>{name.trim() || "Untitled Fund Workspace"}</strong>
-            <span>{activeFundLabel}</span>
-          </div>
-          <div className={styles.previewMetaRow}>
-            <span>Free tier preview</span>
-            <span>AI spend disabled</span>
-          </div>
-          {(stages.length > 0 || sectors.length > 0) && (
-            <div className={styles.previewTags}>
-              {stages.map((s) => (
-                <span key={s}>{s}</span>
-              ))}
-              {sectors.slice(0, 3).map((s) => (
-                <span key={s}>{s}</span>
-              ))}
-            </div>
-          )}
         </div>
 
         <ol className={styles.stepper} aria-label="Onboarding progress">
           <li className={step === 1 ? styles.stepActive : step > 1 ? styles.stepDone : styles.stepIdle}>
             <span className={styles.stepDot}>{step > 1 ? <Check size={14} strokeWidth={2} /> : "1"}</span>
             <div>
-              <strong>Workspace identity</strong>
-              <small>Fund name and structure</small>
+              <strong>Your fund</strong>
+              <small>Name and type</small>
             </div>
           </li>
           <li className={step === 2 ? styles.stepActive : step > 2 ? styles.stepDone : styles.stepIdle}>
             <span className={styles.stepDot}>{step > 2 ? <Check size={14} strokeWidth={2} /> : "2"}</span>
             <div>
               <strong>Investment thesis</strong>
-              <small>Stages and focus areas</small>
+              <small>Stages and sectors you back</small>
             </div>
           </li>
           <li className={step === 3 ? styles.stepActive : styles.stepIdle}>
             <span className={styles.stepDot}>3</span>
             <div>
-              <strong>Team and launch</strong>
-              <small>Invites and first intake</small>
+              <strong>Team</strong>
+              <small>Invite people, add a company</small>
             </div>
           </li>
         </ol>
 
         <div className={styles.inviteHint}>
-          <strong>Joining an existing fund?</strong> Ask your administrator for an email-matched invite link for <code>{userEmail}</code>. Domain matching alone never grants access.
+          <strong>Joining an existing fund?</strong> Don’t create a second workspace. Ask its administrator to invite <b>{userEmail}</b> and open the link they send you.
         </div>
       </div>
 
@@ -238,7 +214,7 @@ export function OnboardingWizard({
             )}
 
             <div className={styles.actions}>
-              <small>Starts on the Free plan — AI spend stays disabled until configured</small>
+              <small>Starts on the free plan. AI is off until you set a budget.</small>
               <div className={styles.actionGroup}>
                 <button
                   type="button"
@@ -246,8 +222,7 @@ export function OnboardingWizard({
                   disabled={busy || name.trim().length < 2}
                   onClick={() => void createWorkspace(false)}
                 >
-                  <BriefcaseBusiness size={16} strokeWidth={1.5} />
-                  <span>{busy ? "Creating workspace" : "Create workspace"}</span>
+                  <span>{busy ? "Creating workspace…" : "Create workspace"}</span>
                 </button>
                 <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
                   Continue to thesis
@@ -315,8 +290,7 @@ export function OnboardingWizard({
                 Back
               </button>
               <button className="primary-button" type="submit" disabled={busy || name.trim().length < 2}>
-                <BriefcaseBusiness size={16} strokeWidth={1.5} />
-                <span>{busy ? "Creating workspace" : "Create workspace"}</span>
+                <span>{busy ? "Creating workspace…" : "Create workspace"}</span>
               </button>
             </div>
           </form>
@@ -325,10 +299,10 @@ export function OnboardingWizard({
         {step === 3 && createdPayload && (
           <div className={styles.form}>
             <div className={styles.readyHeader}>
-              <span className={styles.readyBadge}>Workspace active</span>
+              <span className="status-tag good">Workspace active</span>
               <h3>{createdPayload.organization.name}</h3>
               <p>
-                Your private workspace is live on the Free tier. Invite partners now or jump directly into your first pitch-deck intake.
+                Your workspace is ready, on the free plan. Invite your team now, or add your first company.
               </p>
             </div>
 
@@ -337,7 +311,7 @@ export function OnboardingWizard({
                 <UserPlus size={16} strokeWidth={1.5} />
                 <div>
                   <strong>Invite a teammate (optional)</strong>
-                  <small>Generates a one-time email-matched link</small>
+                  <small>You get a one-time link that only works for this email address.</small>
                 </div>
               </div>
               <div className={styles.inviteRow}>
@@ -346,7 +320,7 @@ export function OnboardingWizard({
                   required
                   value={inviteEmail}
                   onChange={(event) => setInviteEmail(event.target.value)}
-                  placeholder="partner@fund.vc"
+                  placeholder="name@yourfund.com"
                   aria-label="Teammate email"
                 />
                 <select
@@ -358,7 +332,7 @@ export function OnboardingWizard({
                   <option value="viewer">Viewer</option>
                 </select>
                 <button type="submit" className="secondary-button" disabled={inviteBusy || !inviteEmail.trim()}>
-                  {inviteBusy ? "Creating" : "Create link"}
+                  {inviteBusy ? "Creating…" : "Create link"}
                 </button>
               </div>
               {inviteError && (
