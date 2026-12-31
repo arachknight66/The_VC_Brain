@@ -555,14 +555,14 @@ def remove_organization_member(user_id: str, request: Request) -> dict:
 def _require_free_seat(
     cursor, organization_id: str, *, user_id: str | None = None, invited_email: str | None = None,
 ) -> None:
-    """Refuse a new member or invitation once the plan's seats are taken."""
+    """Refuse a new member or invitation once the workspace's seats are taken."""
     try:
         cursor.execute("SELECT vc_require_free_seat(%s, %s, %s)", (organization_id, user_id, invited_email))
     except Exception as exc:
         if getattr(exc, "sqlstate", None) != "VCS01":
             raise
         detail = (
-            f"{exc.diag.message_primary} Remove a member or an open invitation, or ask for a larger plan."
+            f"{exc.diag.message_primary} Remove a member or an open invitation to make room."
             if invited_email
             else "This workspace has no free seat left. Ask its administrator to make room, then open the link again."
         )

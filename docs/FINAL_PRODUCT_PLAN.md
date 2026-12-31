@@ -1,5 +1,7 @@
 # VC Brain — Final Product Master Plan
 
+> **Superseded, December 2026:** the product is a free demo. Paid tiers, upgrade requests and Stripe (Phase 3 and Phase 6, Track A) were removed. Every workspace has the same monthly allowance.
+
 This master plan maps every step required to take **VC Brain** from its current uncommitted multi-tenant v1 pilot foundation to a public, self-serve **Tiered PLG SaaS** product—structured for a solo builder working sequentially with AI assistance.
 
 ---

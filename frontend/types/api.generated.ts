@@ -1095,86 +1095,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/subscription": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get Organization Subscription
-         * @description Return the active organization's subscription tier, live usage, and plan catalog.
-         */
-        get: operations["get_organization_subscription_api_v1_subscription_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/subscription/checkout": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Subscription Checkout
-         * @description Create a Stripe Checkout session when live billing is explicitly enabled.
-         */
-        post: operations["start_subscription_checkout_api_v1_subscription_checkout_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/subscription/portal": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Start Subscription Portal
-         * @description Create a Stripe Customer Portal session when live billing is enabled.
-         */
-        post: operations["start_subscription_portal_api_v1_subscription_portal_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/subscription/upgrade-request": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Create Subscription Upgrade Request
-         * @description Record an administrator's plan-upgrade request (no payment collected yet).
-         */
-        post: operations["create_subscription_upgrade_request_api_v1_subscription_upgrade_request_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/tracked-metrics/{metric_id}/observations": {
         parameters: {
             query?: never;
@@ -1203,6 +1123,26 @@ export interface paths {
         put?: never;
         /** Review Metric Observation */
         post: operations["review_metric_observation_api_v1_tracked_metrics__metric_id__observations__observation_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Workspace Usage
+         * @description Return the workspace's limits, what it has used, and when the monthly counts restart.
+         */
+        get: operations["get_workspace_usage_api_v1_usage_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1239,26 +1179,6 @@ export interface paths {
         post?: never;
         /** Remove Watchlist Company */
         delete: operations["remove_watchlist_company_api_v1_watchlists__watchlist_id__delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhooks/stripe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Stripe Webhook
-         * @description Verify and idempotently apply signed Stripe subscription webhooks (opt-in).
-         */
-        post: operations["stripe_webhook_api_v1_webhooks_stripe_post"];
-        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1342,14 +1262,6 @@ export interface components {
             sector?: string | null;
             /** Stage */
             stage?: string | null;
-        };
-        /** CheckoutSessionRequest */
-        CheckoutSessionRequest: {
-            /**
-             * Plan Code
-             * @enum {string}
-             */
-            plan_code: "pro" | "team";
         };
         /** CompanyChatRequest */
         CompanyChatRequest: {
@@ -1813,21 +1725,6 @@ export interface components {
              * @enum {string}
              */
             protocol: "oidc" | "saml";
-        };
-        /** SubscriptionUpgradeRequestCreate */
-        SubscriptionUpgradeRequestCreate: {
-            /**
-             * Note
-             * @default
-             */
-            note: string;
-            /**
-             * Requested Plan Code
-             * @enum {string}
-             */
-            requested_plan_code: "pro" | "team" | "enterprise";
-            /** Team Size Estimate */
-            team_size_estimate?: number | null;
         };
         /** TrackedMetricCreate */
         TrackedMetricCreate: {
@@ -4290,120 +4187,6 @@ export interface operations {
             };
         };
     };
-    get_organization_subscription_api_v1_subscription_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    start_subscription_checkout_api_v1_subscription_checkout_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CheckoutSessionRequest"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    start_subscription_portal_api_v1_subscription_portal_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-        };
-    };
-    create_subscription_upgrade_request_api_v1_subscription_upgrade_request_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SubscriptionUpgradeRequestCreate"];
-            };
-        };
-        responses: {
-            /** @description Successful Response */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     submit_metric_observation_api_v1_tracked_metrics__metric_id__observations_post: {
         parameters: {
             query?: never;
@@ -4477,6 +4260,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_workspace_usage_api_v1_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
                 };
             };
         };
@@ -4555,39 +4360,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    stripe_webhook_api_v1_webhooks_stripe_post: {
-        parameters: {
-            query?: never;
-            header?: {
-                "Stripe-Signature"?: string | null;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
-                };
             };
             /** @description Validation Error */
             422: {

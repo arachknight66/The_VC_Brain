@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { SiteFooter, SiteHeader } from "../system/site-chrome";
 import { ClaimSpecimen } from "./claim-specimen";
-import { FAQ_ITEMS, PRICING_TIERS } from "./landing-data";
+import { DEMO_LIMITS, FAQ_ITEMS } from "./landing-data";
 import workspaceImage from "./workspace.png";
 import styles from "./landing-page.module.css";
 
@@ -29,7 +29,7 @@ export function LandingPage() {
         nav={<>
           <a href="#how">How it works</a>
           <a href="#privacy">Privacy</a>
-          <a href="#pricing">Pricing</a>
+          <a href="#limits">Limits</a>
           <a href="#questions">Questions</a>
         </>}
         actions={<>
@@ -44,7 +44,7 @@ export function LandingPage() {
             <p>Upload a pitch deck. The VC Brain lists what the founder claims, checks each claim against sources you can open, and shows what nobody has verified yet.</p>
             <div className="status-actions">
               <Link className={`primary-button ${styles.large}`} href={signUp}>Start a workspace</Link>
-              <span className={styles.aside}>Free, and no card needed.</span>
+              <span className={styles.aside}>A free demo, with monthly limits.</span>
             </div>
           </div>
         </section>
@@ -83,27 +83,18 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className={`site-wrap ${styles.section}`} id="pricing">
-          <h2>Pricing</h2>
-          <p className={styles.sectionLede}>Only the free plan is open during the preview. Paid plans take requests, and nobody is charged yet.</p>
-          <div className="table-scroll">
-            <table className={`plain-table ${styles.pricing}`}>
-              <thead><tr><th scope="col">Plan</th><th scope="col">Price</th><th scope="col">Seats</th><th scope="col">Evaluations a month</th><th scope="col">Deck storage</th><th scope="col">AI limit a month</th><td /></tr></thead>
-              <tbody>
-                {PRICING_TIERS.map((tier) => (
-                  <tr key={tier.id}>
-                    <th scope="row">{tier.name}<small>{tier.tagline}</small></th>
-                    <td data-label="Price"><span><strong>{tier.price}</strong><small>{tier.priceNote}</small></span></td>
-                    <td data-label="Seats">{tier.seats}</td>
-                    <td data-label="Evaluations a month">{tier.evaluations}</td>
-                    <td data-label="Deck storage">{tier.storage}</td>
-                    <td data-label="AI limit a month">{tier.aiCap}</td>
-                    <td><Link className={tier.id === "free" ? "primary-button" : "secondary-button"} href={tier.id === "free" ? signUp : `${signUp}&plan=${tier.id}`}>{tier.ctaLabel}</Link></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        <section className={`site-wrap ${styles.section}`} id="limits">
+          <h2>A free demo, with limits</h2>
+          <p className={styles.sectionLede}>There is nothing to buy. Every workspace gets the same allowance.</p>
+          <dl className={styles.statements}>
+            {DEMO_LIMITS.map((item) => (
+              <div key={item.what}>
+                <dt>{item.what}</dt>
+                <dd className={styles.amount}>{item.amount}</dd>
+                <dd>{item.rule}</dd>
+              </div>
+            ))}
+          </dl>
         </section>
 
         <section className={`site-wrap ${styles.section} ${styles.split}`} id="questions">

@@ -1030,10 +1030,6 @@ button:disabled {
   gap: var(--space-12);
 }
 
-.settings-layout.wide {
-  grid-template-columns: 200px minmax(0, 1fr);
-}
-
 .settings-nav {
   display: flex;
   flex-direction: column;
@@ -4938,8 +4934,7 @@ p > .text-button {
     padding-block: var(--space-12);
   }
 
-  .settings-layout,
-  .settings-layout.wide {
+  .settings-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-6);
   }

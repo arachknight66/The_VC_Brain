@@ -58,10 +58,10 @@ class RateLimitExceeded(RuntimeError):
         self.retry_after_seconds = retry_after_seconds
 
 
-class PlanLimitReached(RateLimitExceeded):
-    """The plan's monthly evaluations are used up. The database words the message."""
+class MonthlyLimitReached(RateLimitExceeded):
+    """The workspace's monthly evaluations are used up. The database words the message."""
 
-    code = "plan_evaluation_limit"
+    code = "monthly_evaluation_limit"
 
     def __init__(self, message: str):
         now = datetime.now(timezone.utc)
@@ -788,7 +788,7 @@ class PostgresJobRepository:
                     cursor.execute("SELECT vc_require_evaluation_allowance(%s)", (organization_id,))
                 except Exception as exc:
                     if getattr(exc, "sqlstate", None) == "VCE01":
-                        raise PlanLimitReached(exc.diag.message_primary) from exc
+                        raise MonthlyLimitReached(exc.diag.message_primary) from exc
                     raise
                 cursor.execute(
                     """INSERT INTO vc_evaluations

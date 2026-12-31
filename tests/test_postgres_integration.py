@@ -21,6 +21,7 @@ import os
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from decimal import Decimal
 from types import SimpleNamespace
 from urllib.parse import parse_qs, urlsplit
@@ -227,11 +228,22 @@ def workspace(client, owner):
     )
 
 
-def test_subscription_counts_settled_and_outstanding_spend(client, workspace):
-    response = client.get("/api/v1/subscription", headers=workspace.headers)
+def test_usage_shows_the_shared_allowance_and_all_spend(client, owner, workspace):
+    # An old subscription row must not give one workspace more than the others.
+    owner.execute(
+        "UPDATE vc_organization_subscriptions SET plan_code='team', seat_limit=10, monthly_evaluations_limit=500, "
+        "monthly_ai_cap_usd=150 WHERE organization_id=%s", (workspace.org,),
+    )
+    response = client.get("/api/v1/usage", headers=workspace.headers)
     assert response.status_code == 200, response.text
-    assert response.json()["subscription"]["plan_code"] == "free"
-    assert response.json()["usage"]["ai_spend_month_usd"] == 0.5
+    body = response.json()
+    assert body["limits"] == {
+        "seats": 5, "evaluations_per_month": 10, "ai_usd_per_month": 2.0, "ai_usd_per_day": 1.0, "storage_bytes": 26214400,
+    }
+    assert body["usage"]["ai_spend_month_usd"] == 0.5  # settled and outstanding
+    assert (body["usage"]["active_seats"], body["usage"]["evaluations_this_month"]) == (1, 1)
+    resets_at = datetime.fromisoformat(body["resets_at"])
+    assert resets_at.day == 1 and resets_at > datetime.now(timezone.utc)
 
 
 def test_investor_chat_reads_the_ledger_and_replays_the_whole_turn(client, workspace, monkeypatch):
@@ -319,13 +331,24 @@ def budget(owner, workspace):
     owner.execute("UPDATE vc_platform_budget SET daily_limit_usd=0, monthly_limit_usd=0, spending_enabled=false WHERE id=1")
 
 
-def _plan(owner, org: str, **limits) -> None:
-    for column, value in limits.items():
-        owner.execute(
-            psycopg.sql.SQL("UPDATE vc_organization_subscriptions SET {}=%s WHERE organization_id=%s").format(
-                psycopg.sql.Identifier(column)),
-            (value, org),
-        )
+@pytest.fixture
+def set_limits(owner):
+    """Change the shared allowance for one test. Every workspace has the same one."""
+    columns = "seat_limit, monthly_ai_cap_usd, daily_ai_cap_usd, storage_cap_bytes, monthly_evaluations_limit"
+    before = owner.execute(f"SELECT {columns} FROM vc_subscription_plans WHERE code='free'").fetchone()
+
+    def change(**limits) -> None:
+        for column, value in limits.items():
+            owner.execute(
+                psycopg.sql.SQL("UPDATE vc_subscription_plans SET {}=%s WHERE code='free'").format(
+                    psycopg.sql.Identifier(column)),
+                (value,),
+            )
+
+    yield change
+    owner.execute(
+        f"UPDATE vc_subscription_plans SET ({columns}) = (%s,%s,%s,%s,%s) WHERE code='free'", before
+    )
 
 
 def _reserve(org: str, amount: str) -> bool:
@@ -337,18 +360,18 @@ def _reserve(org: str, amount: str) -> bool:
         ).fetchone()[0]
 
 
-@pytest.mark.parametrize("tight", ["platform", "organization", "plan"])
-def test_the_lowest_ai_cap_holds_against_simultaneous_calls(owner, budget, tight):
+@pytest.mark.parametrize("tight", ["platform", "organization", "allowance"])
+def test_the_lowest_ai_cap_holds_against_simultaneous_calls(owner, budget, set_limits, tight):
     # The workspace fixture has already spent 0.50, so 0.50 is left under a cap of 1.
     if tight == "platform":
         spent = owner.execute(
             "SELECT (SELECT COALESCE(sum(COALESCE(settled_usd,estimated_usd)),0) FROM vc_platform_usage_reservations) + "
             "(SELECT COALESCE(sum(COALESCE(settled_usd,estimated_usd)),0) FROM vc_semantic_embedding_reservations)"
         ).fetchone()[0]
-        _plan(owner, budget.org, daily_ai_cap_usd=1000, monthly_ai_cap_usd=1000)
+        set_limits(daily_ai_cap_usd=1000, monthly_ai_cap_usd=1000)
         owner.execute("UPDATE vc_platform_budget SET monthly_limit_usd=%s WHERE id=1", (spent + Decimal("0.5"),))
     elif tight == "organization":
-        _plan(owner, budget.org, daily_ai_cap_usd=1000, monthly_ai_cap_usd=1000)
+        set_limits(daily_ai_cap_usd=1000, monthly_ai_cap_usd=1000)
         owner.execute("UPDATE vc_organization_budgets SET monthly_limit_usd=1 WHERE organization_id=%s", (budget.org,))
     with ThreadPoolExecutor(4) as pool:
         granted = list(pool.map(lambda _: _reserve(budget.org, "0.2"), range(8)))
@@ -407,7 +430,7 @@ def test_chat_and_ai_search_are_paid_from_the_budget_and_stop_with_it(client, ow
         (budget.org,),
     ).fetchone()
     assert settled == (Decimal("0.007000000"), False)
-    usage = client.get("/api/v1/subscription", headers=budget.headers).json()["usage"]
+    usage = client.get("/api/v1/usage", headers=budget.headers).json()["usage"]
     assert usage["ai_spend_month_usd"] == pytest.approx(0.507)
 
     owner.execute("UPDATE vc_organization_budgets SET spending_enabled=false WHERE organization_id=%s", (budget.org,))
@@ -427,17 +450,17 @@ def _submit(client, workspace, name: str):
     )
 
 
-def test_monthly_evaluations_stop_at_the_plan_limit(client, owner, workspace):
-    _plan(owner, workspace.org, monthly_evaluations_limit=3)  # the fixture has used one
+def test_monthly_evaluations_stop_at_the_limit(client, owner, workspace, set_limits):
+    set_limits(monthly_evaluations_limit=3)  # the fixture has used one
     with ThreadPoolExecutor(4) as pool:
         responses = list(pool.map(lambda n: _submit(client, workspace, f"Company {n} {uuid.uuid4().hex}"), range(5)))
     assert sorted(r.status_code for r in responses) == [202, 202, 429, 429, 429], [r.text for r in responses]
     refused = next(r for r in responses if r.status_code == 429)
-    assert refused.json()["detail"]["code"] == "plan_evaluation_limit"
-    assert "3 evaluations a month" in refused.json()["detail"]["message"]
+    assert refused.json()["detail"]["code"] == "monthly_evaluation_limit"
+    assert "all 3 of its evaluations" in refused.json()["detail"]["message"]
     assert owner.execute("SELECT count(*) FROM vc_evaluations WHERE organization_id=%s", (workspace.org,)).fetchone()[0] == 3
 
-    _plan(owner, workspace.org, monthly_evaluations_limit=None)
+    set_limits(monthly_evaluations_limit=None)
     assert _submit(client, workspace, "One more company").status_code == 202
 
 
@@ -451,27 +474,25 @@ def _accept(client, org: str, email: str, token: str):
     return client.post("/api/v1/invitations/accept", json={"token": token}, headers=headers)
 
 
-def test_seats_stop_at_the_plan_limit(client, owner, workspace):
+def test_seats_stop_at_the_limit(client, workspace, set_limits):
     first, second = _email("seat"), _email("seat")
-    assert _invite(client, workspace, first).status_code == 409  # Free has one seat
-
-    _plan(owner, workspace.org, seat_limit=2)
+    set_limits(seat_limit=2)
     invited = _invite(client, workspace, first)
     assert invited.status_code == 201, invited.text
     refused = _invite(client, workspace, second)
     assert refused.status_code == 409
-    assert "2 seat(s)" in refused.json()["detail"]
+    assert "2 seats" in refused.json()["detail"]
     # Sending the same person a fresh link takes no second seat.
     invited = _invite(client, workspace, first)
     assert invited.status_code == 201
 
-    _plan(owner, workspace.org, seat_limit=1)
+    set_limits(seat_limit=1)
     assert _accept(client, workspace.org, first, invited.json()["token"]).status_code == 409
-    _plan(owner, workspace.org, seat_limit=2)
+    set_limits(seat_limit=2)
     assert _accept(client, workspace.org, first, invited.json()["token"]).status_code == 200
 
 
-def test_storage_stops_at_the_plan_limit(owner, budget):
+def test_storage_stops_at_the_limit(budget, set_limits):
     from api.database import tenant_connection
 
     def reserve(size: int) -> str:
@@ -481,7 +502,7 @@ def test_storage_stops_at_the_plan_limit(owner, budget):
                 (budget.org, uuid.uuid4().hex, size, 10**12, budget.user),
             ).fetchone()[0]
 
-    _plan(owner, budget.org, storage_cap_bytes=1000)
+    set_limits(storage_cap_bytes=1000)
     assert [reserve(600), reserve(600), reserve(400)] == ["reserved", "quota_exceeded", "reserved"]
 
 

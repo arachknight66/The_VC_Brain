@@ -11,7 +11,7 @@ See [docs/FINAL_PRODUCT_PLAN.md](docs/FINAL_PRODUCT_PLAN.md) for the complete ro
 - **Evidence-Grounded Multi-Agent Diligence**: Strict Pydantic contracts ([agents/contracts.py](agents/contracts.py)), lexical claim/contradiction verification, bounded subprocess PDF/OCR (up to 10 image pages) and 5-page visual analysis, plus atomic two-layer (platform + organization) USD spend and storage caps.
 - **Investor Chat & Natural-Language Discovery**: Persistent, organization-shared per-dossier Investor Chat citing only persisted evidence IDs, plus Natural-Language compound filter search (`GET /api/v1/companies/nl-search`) and optional pgvector Semantic Search with honest lexical fallback.
 - **Fund Collaboration & Monitoring**: Shared notes, append-only IC decisions, versioned diligence tasks & partner memo revisions with conflict recovery, conviction ratings, Decision Lab shared scenarios, tracked metrics with threshold alerts, daily watchlists, encrypted Slack webhook delivery, and Markdown/PDF/ZIP exports.
-- **Tiered PLG Plans & Quotas**: Free / Pro / Team / Enterprise catalog (`vc_subscription_plans`), live tenant usage meters, and a payment-free upgrade request workflow ready for future Stripe billing integration.
+- **Free Demo With One Allowance**: No paid tier and no payment code. Every workspace gets the same limits (5 seats, 10 evaluations and 2 USD of AI a month, 25 MB of decks), kept in the `free` row of `vc_subscription_plans` and enforced in PostgreSQL.
 - **Dynamic Multi-Tenant Worker**: PostgreSQL-backed durable job queue (`api/worker.py`) with leases, fencing tokens, stage checkpoints, and automatic active-organization discovery (with optional allowlist/denylist overrides).
 
 ## Architecture Map

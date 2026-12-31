@@ -23,8 +23,6 @@ services:
         value: vc-brain-private-decks
       - key: VC_BRAIN_STORAGE_MAX_BYTES
         value: "53687091200"
-      - key: VC_BRAIN_STRIPE_ENABLED
-        value: "false"
       - key: VC_BRAIN_PDF_SERVICE_URL
         fromService:
           type: pserv

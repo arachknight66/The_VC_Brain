@@ -48,24 +48,12 @@ export const SPECIMEN_CLAIMS: SpecimenClaim[] = [
   },
 ];
 
-export type PricingTier = {
-  id: "free" | "pro" | "team" | "enterprise";
-  name: string;
-  tagline: string;
-  price: string;
-  priceNote: string;
-  seats: string;
-  evaluations: string;
-  storage: string;
-  aiCap: string;
-  ctaLabel: string;
-};
-
-export const PRICING_TIERS: PricingTier[] = [
-  { id: "free", name: "Free", tagline: "Try it on a live deck", price: "$0", priceNote: "No card needed", seats: "1", evaluations: "10", storage: "25 MB", aiCap: "$2", ctaLabel: "Start free" },
-  { id: "pro", name: "Pro", tagline: "One investor, weekly diligence", price: "$29", priceNote: "a month, or $24 billed yearly", seats: "1", evaluations: "100", storage: "250 MB", aiCap: "$25", ctaLabel: "Request Pro" },
-  { id: "team", name: "Team", tagline: "Partners sharing one record", price: "$99", priceNote: "a month, or $79 billed yearly", seats: "Up to 10", evaluations: "500", storage: "1 GB", aiCap: "$150", ctaLabel: "Request Team" },
-  { id: "enterprise", name: "Enterprise", tagline: "Single sign-on and your own limits", price: "Custom", priceNote: "yearly agreement", seats: "Unlimited", evaluations: "Custom", storage: "10 GB or more", aiCap: "Custom", ctaLabel: "Request Enterprise" },
+/** What the `free` row in the database allows. Change both together. */
+export const DEMO_LIMITS = [
+  { what: "Evaluations", amount: "10 a month", rule: "One evaluation reads one deck and checks its claims. The count starts again on the 1st, UTC." },
+  { what: "AI use", amount: "$2 a month", rule: "What the AI provider would charge, at most $1 of it in a day. We cover it, and AI stops when it runs out." },
+  { what: "People", amount: "5 in a workspace", rule: "Open invitations hold a seat until they are accepted or withdrawn." },
+  { what: "Deck storage", amount: "25 MB", rule: "The total for the workspace. It doesn’t start again each month." },
 ];
 
 export const FAQ_ITEMS = [
@@ -83,7 +71,7 @@ export const FAQ_ITEMS = [
   },
   {
     q: "What happens to AI spending?",
-    a: "AI is off in a new workspace. An administrator sets a daily and a monthly limit, and evaluations stop when a limit is reached.",
+    a: "AI is off in a new workspace. An administrator turns it on with a daily and a monthly limit, up to the demo’s own limits. Work stops when a limit is reached. Nobody is charged.",
   },
   {
     q: "Can we take our data out?",

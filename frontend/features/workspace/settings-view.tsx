@@ -5,18 +5,18 @@ import { Settings } from "lucide-react";
 import { FundThesisSettings } from "../admin/fund-thesis";
 import { ProductInvite, ProductTeamAccess, TeamRoster } from "../admin/team-access";
 import { ProductOrganizationExport, ProductOrganizationLifecycle } from "../admin/organization-lifecycle";
-import { SubscriptionPanel } from "../billing/subscription-panel";
 import { ProductBudget } from "../operations/budget-panel";
+import { UsagePanel } from "../operations/usage-panel";
 import { ProductSlackNotifications } from "../operations/slack-notifications";
 import { responseData, type Organization, type OrganizationMember } from "./types";
 
-export type SettingsSection = "team" | "thesis" | "plan" | "budget" | "alerts" | "data";
+export type SettingsSection = "team" | "thesis" | "usage" | "budget" | "alerts" | "data";
 type Role = "admin" | "member" | "viewer" | "";
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; adminOnly?: boolean }> = [
   { id: "team", label: "Team" },
   { id: "thesis", label: "Investment thesis", adminOnly: true },
-  { id: "plan", label: "Plan and usage" },
+  { id: "usage", label: "Usage and limits" },
   { id: "budget", label: "Budget and storage", adminOnly: true },
   { id: "alerts", label: "Slack alerts" },
   { id: "data", label: "Export and delete", adminOnly: true },
@@ -44,7 +44,7 @@ export function SettingsView({ organization, role, members, section, onSection, 
         <p>{role === "admin" ? `These apply to everyone in ${organization.name}.` : `An administrator of ${organization.name} manages most of these.`}</p>
       </div>
     </div>
-    <div className={`settings-layout${active === "plan" ? " wide" : ""}`}>
+    <div className="settings-layout">
       <nav className="settings-nav" aria-label="Settings sections">
         {SECTIONS.filter((item) => !item.adminOnly || role === "admin").map((item) => (
           <button key={item.id} type="button" aria-current={item.id === active ? "page" : undefined} onClick={() => onSection(item.id)}>{item.label}</button>
@@ -56,7 +56,7 @@ export function SettingsView({ organization, role, members, section, onSection, 
           <ProductTeamAccess key={`team:${organization.id}`} organizationId={organization.id} />
         </> : <TeamRoster members={members} />)}
         {active === "thesis" && <FundThesisSettings key={`thesis:${organization.id}`} organizationId={organization.id} />}
-        {active === "plan" && <SubscriptionPanel key={`plan:${organization.id}`} organizationId={organization.id} role={role} />}
+        {active === "usage" && <UsagePanel key={`usage:${organization.id}`} organizationId={organization.id} />}
         {active === "budget" && <ProductBudget key={`budget:${organization.id}`} organizationId={organization.id} readResponse={responseData} />}
         {active === "alerts" && <ProductSlackNotifications key={`alerts:${organization.id}:${role}`} organizationId={organization.id} role={role} readResponse={responseData} />}
         {active === "data" && <>

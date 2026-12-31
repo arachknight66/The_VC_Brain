@@ -1,12 +1,9 @@
-"""Tests for Phase 6 Commercial GA infrastructure: opt-in Stripe adapter, isolated PDF parser,
+"""Tests for Phase 6 Commercial GA infrastructure: isolated PDF parser,
 Enterprise SSO configuration, human-reviewed metric extraction, and benchmark governance CLI.
 """
 from __future__ import annotations
 
-import hashlib
-import hmac
 import json
-import time
 from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
@@ -17,13 +14,8 @@ from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
 import api.v1 as v1
-from api.billing_adapter import (
-    WebhookSignatureError,
-    stripe_billing_enabled,
-    verify_stripe_webhook_signature,
-)
 from api.pdf_service import pdf_app
-from api.schemas.v1 import CheckoutSessionRequest, MetricSuggestionReview, SsoConfigUpdate
+from api.schemas.v1 import MetricSuggestionReview, SsoConfigUpdate
 from scripts.prepare_held_out_benchmark import build_registry_entry, canonical_dataset_sha256
 
 
@@ -70,30 +62,6 @@ def _request(role: str = "admin"):
             role=role,
         )
     )
-
-
-def test_stripe_billing_is_disabled_by_default_and_blocks_checkout(monkeypatch):
-    monkeypatch.delenv("VC_BRAIN_STRIPE_ENABLED", raising=False)
-    assert stripe_billing_enabled() is False
-    with pytest.raises(HTTPException) as err:
-        v1.start_subscription_checkout(CheckoutSessionRequest(plan_code="pro"), _request("admin"))
-    assert err.value.status_code == 503
-
-
-def test_stripe_webhook_hmac_verification_accepts_valid_and_rejects_tampered_or_stale():
-    secret = "whsec_test_signing_secret_123456"
-    payload = b'{"id":"evt_1","type":"checkout.session.completed"}'
-    now = 1_760_000_000
-    sig = hmac.new(secret.encode(), f"{now}.".encode() + payload, hashlib.sha256).hexdigest()
-    header = f"t={now},v1={sig}"
-
-    verify_stripe_webhook_signature(payload, header, secret=secret, now=now + 10)
-
-    with pytest.raises(WebhookSignatureError):
-        verify_stripe_webhook_signature(payload + b" ", header, secret=secret, now=now + 10)
-
-    with pytest.raises(WebhookSignatureError):
-        verify_stripe_webhook_signature(payload, header, secret=secret, now=now + 600)
 
 
 def test_isolated_pdf_parser_service_requires_token_and_extracts_text(monkeypatch):
