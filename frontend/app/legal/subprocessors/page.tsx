@@ -7,7 +7,7 @@ const SUBPROCESSORS = [
   ["Vercel", "Web application hosting", "Global Edge / US-EU"],
   ["Render", "API, background workers and PDF reading", "Frankfurt (eu-central-1)"],
   ["Supabase", "Database and private file storage", "Frankfurt (eu-central-1)"],
-  ["OpenAI (optional)", "Claim checking, memo drafting, reading slides, similarity search and company chat", "US / Provider-managed"],
+  ["Google Gemini API (optional)", "Claim checking, memo drafting, reading slides and company chat", "US / Provider-managed"],
   ["Tavily (optional)", "Public web search for checking claims and monitoring watchlists", "US / Provider-managed"],
   ["Slack (optional)", "Alerts to a channel your organization sets up, with minimal metadata", "Workspace-configured"],
   ["Resend (optional)", "Sign-in and confirmation email", "US / EU"],

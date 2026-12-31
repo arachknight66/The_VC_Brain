@@ -59,14 +59,14 @@ def test_missing_provider_usage_keeps_full_reservation():
 
 def test_vision_images_are_included_in_conservative_preflight_reservation():
     usage = EvaluationUsage(
-        reservation_usd=Decimal("0.01"),
+        reservation_usd=Decimal("0.011"),
         input_price_per_million=Decimal("1"),
         output_price_per_million=Decimal("1"),
         tavily_price_per_query=Decimal("0.001"),
     )
     usage.reserve_vision_call(100, 2)
     assert usage.provider_calls == 1
-    assert usage.maximum_reserved_usd == Decimal("0.00972")
+    assert usage.maximum_reserved_usd == Decimal("0.01052")
     with pytest.raises(ProviderBudgetExceeded):
         usage.reserve_vision_call(100, 5)
 

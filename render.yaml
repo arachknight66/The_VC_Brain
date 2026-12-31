@@ -41,6 +41,10 @@ services:
         sync: false
       - key: VC_BRAIN_EVALUATION_RESERVATION_USD
         sync: false
+      - key: VC_BRAIN_GEMINI_INPUT_USD_PER_1M
+        sync: false
+      - key: VC_BRAIN_GEMINI_OUTPUT_USD_PER_1M
+        sync: false
       - key: VC_BRAIN_OPENAI_INPUT_USD_PER_1M
         sync: false
       - key: VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M
@@ -48,6 +52,8 @@ services:
       - key: VC_BRAIN_OPENAI_EMBEDDING_USD_PER_1M
         sync: false
       - key: VC_BRAIN_TAVILY_USD_PER_SEARCH
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false

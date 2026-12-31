@@ -1,6 +1,7 @@
-"""Thin wrapper around the OpenAI client used by every agent.
+"""Thin wrapper around the model provider used by every agent.
 
-If OPENAI_API_KEY is missing (or a call fails), falls back to a
+GEMINI_API_KEY selects Google Gemini through its OpenAI-compatible endpoint.
+Otherwise OPENAI_API_KEY selects OpenAI. If neither is set (or a call fails), falls back to a
 deterministic stub response so the pipeline still runs end-to-end
 without erroring or costing money.
 
@@ -20,6 +21,7 @@ from pydantic import BaseModel, ValidationError
 from utils.provider_usage import (
     MAX_COMPLETION_TOKENS,
     ProviderBudgetExceeded,
+    active_provider,
     current_usage,
     require_usage,
 )
@@ -39,7 +41,12 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-MODEL = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/"
+PROVIDER = active_provider()
+if PROVIDER == "gemini":
+    MODEL = os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3.5-flash-lite"
+else:
+    MODEL = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-6-luna"
 
 
 def _sampling(temperature: float) -> dict:
@@ -49,13 +56,17 @@ def _sampling(temperature: float) -> dict:
     their hidden reasoning tokens use up the small completion limit. Reasoning
     stays off so that a call costs and behaves as the spend ledger expects.
     OPENAI_MODEL must name a model that accepts reasoning effort "none".
+
+    Gemini cannot turn thinking off. GEMINI_MODEL must accept "minimal".
     """
+    if MODEL.startswith("gemini-"):
+        return {"temperature": temperature, "reasoning_effort": "minimal"}
     if MODEL.startswith("gpt-4"):
         return {"temperature": temperature}
     return {"temperature": temperature, "reasoning_effort": "none"}
 
 
-_api_key = os.environ.get("OPENAI_API_KEY")
+_api_key = os.environ.get("GEMINI_API_KEY" if PROVIDER == "gemini" else "OPENAI_API_KEY", "").strip()
 _client = None
 
 
@@ -71,6 +82,7 @@ if _api_key and OpenAI is not None:
     # No hidden SDK retries: the durable job layer owns bounded retries.
     _client = OpenAI(
         api_key=_api_key,
+        base_url=GEMINI_BASE_URL if PROVIDER == "gemini" else None,
         timeout=_configured_timeout(),
         max_retries=0,
     )
@@ -111,13 +123,13 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
         usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         return response.choices[0].message.content or ""
     except ProviderBudgetExceeded as exc:
-        logger.warning("OpenAI call held by evaluation budget (%s)", exc.__class__.__name__)
+        logger.warning("Model call held by evaluation budget (%s)", exc.__class__.__name__)
         return _stub_response(system_prompt, user_prompt, json_mode)
     except Exception as exc:  # noqa: BLE001 - provider outages become explicit partial results
         usage = current_usage()
         if usage:
             usage.uncertain_outcome = True
-        logger.warning("OpenAI call failed (%s)", exc.__class__.__name__)
+        logger.warning("Model call failed (%s)", exc.__class__.__name__)
         return _stub_response(system_prompt, user_prompt, json_mode)
 
 
@@ -168,7 +180,7 @@ def chat_structured(
         usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         message = response.choices[0].message
         if getattr(message, "refusal", None):
-            logger.warning("OpenAI refused structured response for schema %s", schema_name)
+            logger.warning("Model refused structured response for schema %s", schema_name)
             return None
         content = message.content
         if not content:
@@ -178,13 +190,13 @@ def chat_structured(
         logger.warning("Structured output held by evaluation budget (%s)", exc.__class__.__name__)
         return None
     except (ValidationError, ValueError, TypeError, IndexError, AttributeError) as exc:
-        logger.warning("OpenAI structured response failed schema validation (%s)", exc.__class__.__name__)
+        logger.warning("Model structured response failed schema validation (%s)", exc.__class__.__name__)
         return None
     except Exception as exc:  # noqa: BLE001 - provider failure becomes an explicit unavailable result
         usage = current_usage()
         if usage:
             usage.uncertain_outcome = True
-        logger.warning("OpenAI structured call failed (%s)", exc.__class__.__name__)
+        logger.warning("Model structured call failed (%s)", exc.__class__.__name__)
         return None
 
 
@@ -242,13 +254,13 @@ def chat_vision_structured(
 
 
 def _stub_response(system_prompt: str, user_prompt: str, json_mode: bool) -> str:
-    """Deterministic offline fallback used when no OPENAI_API_KEY is configured."""
+    """Deterministic offline fallback used when no model API key is configured."""
     if json_mode:
         return json.dumps({
             "_stub": True,
-            "note": "OPENAI_API_KEY not configured; this is a deterministic placeholder response.",
+            "note": "no model API key configured; this is a deterministic placeholder response.",
         })
     return (
-        "[stub response - OPENAI_API_KEY not configured] "
+        "[stub response - no model API key configured] "
         "This is a placeholder generated without a live LLM call."
     )

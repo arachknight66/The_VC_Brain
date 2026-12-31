@@ -19,7 +19,7 @@
 
 ## 2. Response Actions
 1. **Rotate Shared & OAuth Secrets**:
-   - Rotate `VC_BRAIN_SERVICE_TOKEN`, `GOOGLE_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `OPENAI_API_KEY`, and `TAVILY_API_KEY`.
+   - Rotate `VC_BRAIN_SERVICE_TOKEN`, `GOOGLE_AUTH_SECRET`, `GOOGLE_CLIENT_SECRET`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, and `TAVILY_API_KEY`.
 2. **Tighten Partner Access Control**:
    - Restrict `GOOGLE_ALLOWED_EMAILS` and `GOOGLE_WORKSPACE_DOMAIN` in the Next.js environment and restart the frontend deployment.
 3. **Quarantine Malicious Submissions**:

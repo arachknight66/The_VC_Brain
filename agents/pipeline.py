@@ -95,7 +95,7 @@ def run_pipeline(
         if mode == "live" and not openai_client.is_live():
             record.assessment_status = "unavailable"
             record.agent_statuses["model_assessment"] = "unavailable"
-            return persist("live assessment unavailable: OpenAI provider is not configured")
+            return persist("live assessment unavailable: AI provider is not configured")
 
         run_stage("linkedin", linkedin_agent)
 

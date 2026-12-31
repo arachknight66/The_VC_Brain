@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from typing import Iterator
 
-MAX_COMPLETION_TOKENS = 1200
+# Gemini counts its short, unavoidable thinking against this limit too.
+MAX_COMPLETION_TOKENS = 2000
 MAX_PROMPT_CHARS = 24_000
 
 
@@ -37,11 +38,23 @@ def _price(name: str) -> Decimal | None:
     return amount if amount.is_finite() and amount > 0 else None
 
 
+def active_provider() -> str:
+    """Name the provider that model calls go to. A Gemini key wins over an OpenAI key."""
+    import os
+
+    return "gemini" if os.getenv("GEMINI_API_KEY", "").strip() else "openai"
+
+
+def _model_price(direction: str) -> Decimal | None:
+    """Read the active provider's own price, never the price of the other provider."""
+    return _price(f"VC_BRAIN_{active_provider().upper()}_{direction}_USD_PER_1M")
+
+
 @dataclass
 class EvaluationUsage:
     reservation_usd: Decimal
-    input_price_per_million: Decimal | None = field(default_factory=lambda: _price("VC_BRAIN_OPENAI_INPUT_USD_PER_1M"))
-    output_price_per_million: Decimal | None = field(default_factory=lambda: _price("VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M"))
+    input_price_per_million: Decimal | None = field(default_factory=lambda: _model_price("INPUT"))
+    output_price_per_million: Decimal | None = field(default_factory=lambda: _model_price("OUTPUT"))
     tavily_price_per_query: Decimal | None = field(default_factory=lambda: _price("VC_BRAIN_TAVILY_USD_PER_SEARCH"))
     search_pricing_required: bool = True
     prompt_tokens: int = 0
@@ -126,6 +139,11 @@ class EvaluationUsage:
         if not isinstance(prompt, int) or not isinstance(completion, int):
             self.unmetered_calls += 1
             return
+        total = getattr(usage, "total_tokens", None)
+        if isinstance(total, int):
+            # Thinking tokens are billed as output. A provider may report them
+            # only in the total, so charge for whatever the total leaves over.
+            completion = max(completion, total - prompt)
         self.prompt_tokens += max(0, prompt)
         self.completion_tokens += max(0, completion)
         if self.input_price_per_million is not None and self.output_price_per_million is not None:
