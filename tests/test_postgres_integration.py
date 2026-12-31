@@ -567,3 +567,46 @@ def test_a_checkpoint_records_when_it_was_saved(client, owner, workspace):
         jobs.checkpoint(lease, stage, status, {"record": {}})
     stages = jobs.load_evaluation_work(lease)["stages"]
     assert stages["market_axis"]["checkpointed_at"] > stages["trust_score"]["checkpointed_at"]
+
+
+def test_a_company_can_be_evaluated_again(client, owner, budget, monkeypatch):
+    """The second run reads the first one back, exactly as it was saved."""
+    from agents import pipeline
+    from memory.models import ClaimEvidenceReference, SourceEvidence, TrustClaim
+    from utils import openai_client
+
+    def run_pipeline(record, store, **_):
+        page = SourceEvidence(source="deck", title="Deck page 4", url="",
+                              content="ARR is USD 420,000", provenance="founder_assertion")
+        record.source_evidence = [page]
+        record.trust_claims = [TrustClaim(
+            claim_text="ARR is USD 420,000",
+            evidence_references=[ClaimEvidenceReference(page.evidence_id, page.content)],
+        )]
+        record.founder_score.value = 60.0
+        record.assessment_status = "succeeded"
+        store.upsert(record)
+
+    monkeypatch.setattr(pipeline, "run_pipeline", run_pipeline)
+    monkeypatch.setattr(openai_client, "_client", object())
+    monkeypatch.setenv("VC_BRAIN_EVALUATION_RESERVATION_USD", "0.25")
+    for name in ("OPENAI_INPUT_USD_PER_1M", "OPENAI_OUTPUT_USD_PER_1M", "TAVILY_USD_PER_SEARCH"):
+        monkeypatch.setenv(f"VC_BRAIN_{name}", "1")
+    owner.execute("UPDATE vc_jobs SET status='cancelled' WHERE id=%s", (budget.job,))
+
+    company = f"Tidewell {uuid.uuid4().hex}"
+    body = {"intent": "new_company", "founder_name": "Mara", "company_name": company, "deck_text": "Deck",
+            "external_processing_acknowledged": True}
+    histories = []
+    for _ in range(2):
+        accepted = client.post("/api/v1/intake", json=body, headers={**budget.headers, "Idempotency-Key": uuid.uuid4().hex})
+        assert accepted.status_code == 202, accepted.text
+        evaluation = _run_next_job(budget.org)
+        status, detail, result, company_id = owner.execute(
+            "SELECT j.status, j.failure_detail, e.result_json, e.company_id FROM vc_evaluations e "
+            "JOIN vc_jobs j ON j.payload->>'evaluation_id' = e.id WHERE e.id=%s", (evaluation,),
+        ).fetchone()
+        assert status == "succeeded", detail
+        histories.append(len(result["founder_score"]["history"]))
+        body = {**body, "intent": "new_deck_version", "company_id": company_id}
+    assert histories == [1, 2]

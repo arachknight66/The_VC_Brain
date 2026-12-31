@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, fields, asdict
 from datetime import datetime, timezone
 from typing import Any, Optional
 
@@ -13,6 +13,16 @@ def now_iso() -> str:
 
 def new_id() -> str:
     return str(uuid.uuid4())
+
+
+def _known(cls, payload: dict) -> dict:
+    """Keep the fields ``cls`` declares.
+
+    Saved results outlive the code that wrote them, and saving adds keys of its own
+    (a claim's ``source_artifact_id``), so reading one back must not fail on extras.
+    """
+    names = {item.name for item in fields(cls)}
+    return {key: value for key, value in payload.items() if key in names}
 
 
 @dataclass
@@ -38,7 +48,7 @@ class FounderScore:
     def from_dict(d: Optional[dict]) -> "FounderScore":
         if not d:
             return FounderScore()
-        history = [FounderScoreHistoryEntry(**h) for h in d.get("history", [])]
+        history = [FounderScoreHistoryEntry(**_known(FounderScoreHistoryEntry, h)) for h in d.get("history", [])]
         return FounderScore(
             value=d.get("value", 0.0),
             trend=d.get("trend", "stable"),
@@ -63,7 +73,7 @@ class AxisScore:
     def from_dict(d: Optional[dict]) -> "AxisScore":
         if not d:
             return AxisScore()
-        return AxisScore(**d)
+        return AxisScore(**_known(AxisScore, d))
 
 
 @dataclass
@@ -98,7 +108,7 @@ class BuildEvidence:
     def from_dict(d: Optional[dict]) -> "BuildEvidence":
         if not d:
             return BuildEvidence()
-        log = [BuildEvidenceLogEntry(**e) for e in d.get("evidence_log", [])]
+        log = [BuildEvidenceLogEntry(**_known(BuildEvidenceLogEntry, e)) for e in d.get("evidence_log", [])]
         legacy_tier = d.get("tier", "not_applicable")
         # Old automated checks conflated a reachable URL with functional review.
         # Downgrade those historical labels until a partner records a review.
@@ -153,10 +163,10 @@ class TrustClaim:
     def from_dict(d: dict) -> "TrustClaim":
         payload = dict(d)
         payload["evidence_references"] = [
-            item if isinstance(item, ClaimEvidenceReference) else ClaimEvidenceReference(**item)
+            item if isinstance(item, ClaimEvidenceReference) else ClaimEvidenceReference(**_known(ClaimEvidenceReference, item))
             for item in payload.get("evidence_references", [])
         ]
-        return TrustClaim(**payload)
+        return TrustClaim(**_known(TrustClaim, payload))
 
 
 @dataclass
@@ -175,7 +185,7 @@ class SourceEvidence:
 
     @staticmethod
     def from_dict(d: dict) -> "SourceEvidence":
-        return SourceEvidence(**d)
+        return SourceEvidence(**_known(SourceEvidence, d))
 
 
 @dataclass
