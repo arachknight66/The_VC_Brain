@@ -39,7 +39,22 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
-MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o")
+MODEL = os.environ.get("OPENAI_MODEL", "").strip() or "gpt-6-luna"
+
+
+def _sampling(temperature: float) -> dict:
+    """Sampling arguments that the configured model accepts.
+
+    Models after GPT-4 reason by default. They then reject ``temperature``, and
+    their hidden reasoning tokens use up the small completion limit. Reasoning
+    stays off so that a call costs and behaves as the spend ledger expects.
+    OPENAI_MODEL must name a model that accepts reasoning effort "none".
+    """
+    if MODEL.startswith("gpt-4"):
+        return {"temperature": temperature}
+    return {"temperature": temperature, "reasoning_effort": "none"}
+
+
 _api_key = os.environ.get("OPENAI_API_KEY")
 _client = None
 
@@ -85,7 +100,7 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
             kwargs["response_format"] = {"type": "json_object"}
         response = _client.chat.completions.create(
             model=MODEL,
-            temperature=temperature,
+            **_sampling(temperature),
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -142,7 +157,7 @@ def chat_structured(
         usage.reserve_model_call(len(system_prompt) + len(user_prompt))
         response = _client.chat.completions.create(
             model=MODEL,
-            temperature=temperature,
+            **_sampling(temperature),
             messages=[
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_prompt},
@@ -204,7 +219,7 @@ def chat_vision_structured(
             }})
         started = time.monotonic()
         response = _client.chat.completions.create(
-            model=MODEL, temperature=0,
+            model=MODEL, **_sampling(0),
             messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": content}],
             response_format=response_format, max_completion_tokens=MAX_COMPLETION_TOKENS,
         )

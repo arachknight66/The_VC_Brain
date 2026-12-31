@@ -11,7 +11,7 @@
    - Check latency on `GET /founders`, `GET /founders/{id}/memo`, and `GET /signals/inbox` (backed by SQLite WAL reads).
    - Check latency on `POST /evaluate`, `POST /submit/pitch`, `POST /submit/upload`, and `POST /signals/scan` (backed by external LLM and Tavily calls).
 2. **Identify Degraded Upstream Dependency**:
-   - **OpenAI API (`OPENAI_API_KEY`)**: Check rate limits (HTTP 429) or slow completions on `gpt-4o-mini` across the 5 axis agents and `adversarial_agent`.
+   - **OpenAI API (`OPENAI_API_KEY`)**: Check rate limits (HTTP 429) or slow completions on the model in `OPENAI_MODEL` (default `gpt-6-luna`) across the 5 axis agents and `adversarial_agent`.
    - **Tavily Search API (`TAVILY_API_KEY`)**: Check timeout rates on live web evidence queries (`max_results=5`).
    - **Build Evidence Outbound Checks (`agents/build_evidence_agent.py`)**: Check GitHub API rate limits (`GITHUB_TOKEN`) or slow founder demo URLs (bounded by `REQUEST_TIMEOUT = 8s`).
 

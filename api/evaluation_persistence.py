@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -12,6 +11,7 @@ from api.jobs import JobLease, StaleLeaseError
 from agents.contracts import PROMPT_VERSION
 from memory.models import FounderRecord, SourceEvidence, TrustClaim
 from memory.scoring import SCORING_FORMULA_VERSION
+from utils.openai_client import MODEL
 from utils.provider_usage import EvaluationUsage
 from utils.safe_urls import safe_public_http_url
 from utils.evidence_support import claim_contradiction_supported, claim_details_supported
@@ -235,7 +235,7 @@ def persist_evaluation_result(
             persisted_result = {
                 **result_json,
                 "run_metadata": {
-                    "model_version": os.getenv("OPENAI_MODEL", "gpt-4o"),
+                    "model_version": MODEL,
                     "prompt_version": PROMPT_VERSION,
                     "score_formula_version": SCORING_FORMULA_VERSION,
                     "wall_clock_seconds": record.timing.elapsed_seconds,
@@ -253,7 +253,7 @@ def persist_evaluation_result(
                    WHERE organization_id = %s AND id = %s""",
                 (
                     evaluation_state, json.dumps(persisted_result),
-                    os.getenv("OPENAI_MODEL", "gpt-4o"), PROMPT_VERSION,
+                    MODEL, PROMPT_VERSION,
                     SCORING_FORMULA_VERSION, evaluation_state,
                     lease.organization_id, evaluation_id,
                 ),

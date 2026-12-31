@@ -45,7 +45,7 @@ This runbook governs the **Fast Public Beta** deployment stack: **Vercel Hobby (
    - `VC_BRAIN_STORAGE_MAX_BYTES`: `750000000` (leaves headroom under Supabase's 1 GB limit)
    - `VC_BRAIN_WEBHOOK_ENCRYPTION_KEY`: Fernet key (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
    - `VC_BRAIN_RUN_BOUNDED_WORKER`: `true` (leave `VC_BRAIN_WORKER_ORGANIZATION_IDS` blank for dynamic multi-tenant discovery)
-   - `OPENAI_API_KEY`, `TAVILY_API_KEY`, `VC_BRAIN_EVALUATION_RESERVATION_USD`, `VC_BRAIN_OPENAI_INPUT_USD_PER_1M`, `VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M`, `VC_BRAIN_TAVILY_USD_PER_SEARCH`
+   - `OPENAI_API_KEY`, `TAVILY_API_KEY`, `VC_BRAIN_EVALUATION_RESERVATION_USD`, `VC_BRAIN_OPENAI_INPUT_USD_PER_1M`, `VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M`, `VC_BRAIN_TAVILY_USD_PER_SEARCH`. For the default model `gpt-6-luna` use `0.25`, `0.10`, `0.50` and `0.008` for the four amounts (prices checked 2026-12-31). Change them together with `OPENAI_MODEL`
    - `RESEND_API_KEY` & `VC_BRAIN_EMAIL_FROM`: required for every sign-in method except Google. Email sign-up, magic links and the first Microsoft sign-in all wait for a link sent to the mailbox; without these values they return an "email is not configured" message.
 
 ### C. Vercel (Next.js Frontend)

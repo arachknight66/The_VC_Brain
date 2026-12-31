@@ -95,3 +95,22 @@ def test_vision_call_sends_bounded_low_detail_images_and_validates_page_provenan
     assert image_part["type"] == "image_url"
     assert image_part["image_url"]["detail"] == "high"
     assert client.completions.kwargs["response_format"]["json_schema"]["strict"] is True
+
+
+def test_calls_send_only_arguments_the_model_accepts(monkeypatch):
+    """Newer models reject temperature, and spend the reply on reasoning, unless reasoning is off."""
+    client = FakeClient('{"score": 82, "rationale": "ok"}')
+    monkeypatch.setattr(openai_client, "_client", client)
+
+    monkeypatch.setattr(openai_client, "MODEL", "gpt-6-luna")
+    with track_evaluation_usage(_usage()):
+        openai_client.chat("system", "user", temperature=0.3)
+        assert client.completions.kwargs["reasoning_effort"] == "none"
+        assert client.completions.kwargs["temperature"] == 0.3
+        openai_client.chat_structured("system", "user", SampleResponse)
+        assert client.completions.kwargs["reasoning_effort"] == "none"
+
+    monkeypatch.setattr(openai_client, "MODEL", "gpt-4.1")
+    with track_evaluation_usage(_usage()):
+        openai_client.chat("system", "user")
+    assert "reasoning_effort" not in client.completions.kwargs
