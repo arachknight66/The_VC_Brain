@@ -13,8 +13,12 @@ export default defineConfig({
     ...devices["Desktop Chrome"],
     baseURL,
     trace: "retain-on-failure",
-    // Reference images only match when every machine smooths text the same way. See e2e/fonts.conf.
-    launchOptions: { env: { ...process.env, FONTCONFIG_FILE: path.resolve("e2e/fonts.conf") } as Record<string, string> },
+    // Reference images only match when every machine draws text the same way. Headless Chromium hints
+    // glyphs fully unless told otherwise, whatever fontconfig says; e2e/fonts.conf covers the smoothing.
+    launchOptions: {
+      args: ["--font-render-hinting=none"],
+      env: { ...process.env, FONTCONFIG_FILE: path.resolve("e2e/fonts.conf") } as Record<string, string>,
+    },
   },
   webServer: {
     command: `npm run dev -- --hostname 127.0.0.1 --port ${port}`,
