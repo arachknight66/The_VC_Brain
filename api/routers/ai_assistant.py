@@ -183,9 +183,14 @@ def post_company_chat_message(
                     """SELECT id, role, author_user_id, content, reasoning_steps,
                               cited_evidence_ids, provider_status, created_at
                        FROM vc_company_chat_messages
-                       WHERE organization_id = %s AND idempotency_key = %s
+                       WHERE organization_id = %s AND (
+                           idempotency_key = %s OR id = (
+                               SELECT question.id || '_reply' FROM vc_company_chat_messages AS question
+                               WHERE question.organization_id = %s AND question.idempotency_key = %s
+                           )
+                       )
                        ORDER BY created_at ASC, id ASC""",
-                    (identity.organization_id, idempotency_key),
+                    (identity.organization_id, idempotency_key, identity.organization_id, idempotency_key),
                 )
                 replayed = cursor.fetchall()
                 if replayed:
@@ -220,10 +225,13 @@ def post_company_chat_message(
                     )
 
                 cursor.execute(
-                    """SELECT id, source_category, source_name, excerpt
-                       FROM vc_evidence
-                       WHERE organization_id = %s AND company_id = %s
-                       ORDER BY observed_at DESC
+                    """SELECT evidence.id, evidence.source_category, evidence.source_name, evidence.excerpt
+                       FROM vc_evidence AS evidence
+                       JOIN vc_evaluations AS evaluation
+                         ON evaluation.organization_id = evidence.organization_id
+                        AND evaluation.id = evidence.evaluation_id
+                       WHERE evidence.organization_id = %s AND evaluation.company_id = %s
+                       ORDER BY evidence.observed_at DESC
                        LIMIT 25""",
                     (identity.organization_id, company_id),
                 )
@@ -238,10 +246,13 @@ def post_company_chat_message(
                 ]
 
                 cursor.execute(
-                    """SELECT claim_text, status
-                       FROM vc_claims
-                       WHERE organization_id = %s AND company_id = %s
-                       ORDER BY created_at DESC
+                    """SELECT claim.claim_text, claim.status
+                       FROM vc_claims AS claim
+                       JOIN vc_evaluations AS evaluation
+                         ON evaluation.organization_id = claim.organization_id
+                        AND evaluation.id = claim.evaluation_id
+                       WHERE claim.organization_id = %s AND evaluation.company_id = %s
+                       ORDER BY claim.created_at DESC
                        LIMIT 25""",
                     (identity.organization_id, company_id),
                 )
@@ -251,7 +262,7 @@ def post_company_chat_message(
                     """SELECT role, content
                        FROM vc_company_chat_messages
                        WHERE organization_id = %s AND company_id = %s
-                       ORDER BY created_at DESC
+                       ORDER BY created_at DESC, id DESC
                        LIMIT 6""",
                     (identity.organization_id, company_id),
                 )
@@ -274,7 +285,9 @@ def post_company_chat_message(
         )
 
         user_msg_id = f"chat_{uuid.uuid4().hex[:16]}"
-        assistant_msg_id = f"chat_{uuid.uuid4().hex[:16]}"
+        # Both rows share one transaction timestamp, so the id decides their order,
+        # and a replayed request finds the reply through it.
+        assistant_msg_id = f"{user_msg_id}_reply"
         with tenant_connection(identity.organization_id, identity.user_id) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(

@@ -207,9 +207,13 @@ def extract_metric_suggestions(company_id: str, request: Request) -> dict:
                 if cursor.fetchone() is None:
                     raise HTTPException(status_code=404, detail="Company not found")
                 cursor.execute(
-                    """SELECT id, excerpt FROM vc_evidence
-                       WHERE organization_id = %s AND company_id = %s
-                       ORDER BY observed_at DESC LIMIT 40""",
+                    """SELECT evidence.id, evidence.excerpt
+                       FROM vc_evidence AS evidence
+                       JOIN vc_evaluations AS evaluation
+                         ON evaluation.organization_id = evidence.organization_id
+                        AND evaluation.id = evidence.evaluation_id
+                       WHERE evidence.organization_id = %s AND evaluation.company_id = %s
+                       ORDER BY evidence.observed_at DESC LIMIT 40""",
                     (identity.organization_id, company_id),
                 )
                 evidence_rows = cursor.fetchall()

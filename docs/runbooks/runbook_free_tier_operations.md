@@ -46,7 +46,7 @@ This runbook governs the **Fast Public Beta** deployment stack: **Vercel Hobby (
    - `VC_BRAIN_WEBHOOK_ENCRYPTION_KEY`: Fernet key (`python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
    - `VC_BRAIN_RUN_BOUNDED_WORKER`: `true` (leave `VC_BRAIN_WORKER_ORGANIZATION_IDS` blank for dynamic multi-tenant discovery)
    - `OPENAI_API_KEY`, `TAVILY_API_KEY`, `VC_BRAIN_EVALUATION_RESERVATION_USD`, `VC_BRAIN_OPENAI_INPUT_USD_PER_1M`, `VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M`, `VC_BRAIN_TAVILY_USD_PER_SEARCH`
-   - Optional: `RESEND_API_KEY` & `VC_BRAIN_EMAIL_FROM` for magic sign-in links
+   - `RESEND_API_KEY` & `VC_BRAIN_EMAIL_FROM`: required for every sign-in method except Google. Email sign-up, magic links and the first Microsoft sign-in all wait for a link sent to the mailbox; without these values they return an "email is not configured" message.
 
 ### C. Vercel (Next.js Frontend)
 1. Import the repository into Vercel (uses [vercel.json](../../vercel.json) targeting `frontend/`).
@@ -55,7 +55,7 @@ This runbook governs the **Fast Public Beta** deployment stack: **Vercel Hobby (
    - `VC_BRAIN_INTERNAL_JWT_SECRET`: exact match with Render
    - `AUTH_SECRET`: 32+ byte random secret
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_ALLOW_ANY_ACCOUNT=true`
-   - Optional: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID=common`
+   - Optional: `MICROSOFT_CLIENT_ID`, `MICROSOFT_CLIENT_SECRET`, `MICROSOFT_TENANT_ID=common` (set a tenant GUID to accept only that organization)
 
 ### D. GitHub Actions Operations Secrets
 Add these repository secrets so `.github/workflows/free-tier-ops.yml` keeps Supabase awake and produces weekly encrypted GPG backups:

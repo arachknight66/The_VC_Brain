@@ -1,5 +1,10 @@
 import { cookies } from "next/headers";
-import { createAppSession, setAppSessionCookie } from "../../../../auth-session";
+import {
+  callBackendAuth,
+  createAppSession,
+  setAppSessionCookie,
+  setRegistrationBinding,
+} from "../../../../auth-session";
 import { authCookieOptions, safeRelativeReturnPath } from "../../../../google-auth";
 import {
   MICROSOFT_NONCE_COOKIE,
@@ -65,8 +70,34 @@ export async function GET(request: Request) {
       throw new Error(tokens.error_description || "Microsoft token exchange failed");
     }
 
-    const user = await verifyMicrosoftIdToken(tokens.id_token, nonce);
-    const session = await createAppSession(user, "microsoft");
+    const identity = await verifyMicrosoftIdToken(tokens.id_token, nonce);
+    const result = await callBackendAuth("/api/v1/auth/oauth/resolve", {
+      provider: "microsoft",
+      provider_subject: identity.subject,
+      email: identity.claimedEmail,
+      display_name: identity.displayName,
+      return_to: returnTo,
+    });
+    if (!result.ok) {
+      throw new Error(typeof result.data.detail === "string" ? result.data.detail : "Microsoft sign-in failed");
+    }
+    if (result.data.status === "unconfigured") {
+      throw new Error("Email delivery is not configured yet, so this Microsoft account cannot be confirmed.");
+    }
+    if (result.data.status !== "linked") {
+      // First sign-in: the token's email is only a claim until its mailbox confirms it.
+      setRegistrationBinding(jar, request, result.data.binding);
+      clearFlowCookies(jar, request);
+      if (typeof result.data.preview_url === "string") return Response.redirect(result.data.preview_url);
+      const pending = new URL("/login", requestUrl.origin);
+      pending.searchParams.set("notice", "confirm_email");
+      return Response.redirect(pending);
+    }
+    const user = result.data.user as { email: string; display_name: string };
+    const session = await createAppSession(
+      { email: user.email, displayName: user.display_name, fullName: user.display_name },
+      "microsoft",
+    );
     setAppSessionCookie(jar, request, session);
     clearFlowCookies(jar, request);
     return Response.redirect(new URL(returnTo, requestUrl.origin));

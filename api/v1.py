@@ -63,6 +63,8 @@ from api.schemas.v1 import (
     EmailLoginRequest,
     MagicLinkRequest,
     MagicLinkVerifyRequest,
+    OAuthResolveRequest,
+    RegistrationConfirmRequest,
     SubscriptionUpgradeRequestCreate,
     CompanyChatRequest,
     CheckoutSessionRequest,
@@ -94,6 +96,8 @@ from api.routers.subscriptions import (
 )
 from api.routers.auth import (
     register_email_account,
+    confirm_registration,
+    resolve_oauth_identity,
     login_email_account,
     request_magic_link,
     verify_magic_link,

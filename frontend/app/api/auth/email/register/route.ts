@@ -1,5 +1,5 @@
 import { cookies } from "next/headers";
-import { callBackendAuth, createAppSession, setAppSessionCookie } from "../../../../auth-session";
+import { callBackendAuth, setRegistrationBinding } from "../../../../auth-session";
 
 export async function POST(request: Request) {
   const incoming = new URL(request.url);
@@ -27,12 +27,9 @@ export async function POST(request: Request) {
       { status: result.status, headers: { "cache-control": "no-store" } },
     );
   }
-  const user = result.data.user as { email: string; display_name: string; full_name?: string };
-  const session = await createAppSession(
-    { email: user.email, displayName: user.display_name, fullName: user.full_name ?? user.display_name },
-    "email",
-  );
+  // The account does not exist yet: the emailed link has to be opened first.
+  const { binding, ...publicData } = result.data;
   const jar = await cookies();
-  setAppSessionCookie(jar, request, session);
-  return Response.json({ ok: true, user }, { status: 201, headers: { "cache-control": "no-store" } });
+  setRegistrationBinding(jar, request, binding);
+  return Response.json(publicData, { status: 202, headers: { "cache-control": "no-store" } });
 }

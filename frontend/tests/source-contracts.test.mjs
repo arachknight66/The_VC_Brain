@@ -58,6 +58,18 @@ test("declares the multi-provider sign-in boundary for anonymous users", async (
   assert.match(page, /dynamic = "force-dynamic"/);
 });
 
+test("gives no session before an emailed confirmation", async () => {
+  const register = await readFile(new URL("../app/api/auth/email/register/route.ts", import.meta.url), "utf8");
+  const confirm = await readFile(new URL("../app/api/auth/email/confirm/route.ts", import.meta.url), "utf8");
+  const microsoft = await readFile(new URL("../app/api/auth/microsoft/callback/route.ts", import.meta.url), "utf8");
+  assert.doesNotMatch(register, /createAppSession|setAppSessionCookie/);
+  assert.match(register, /const \{ binding, \.\.\.publicData \} = result\.data/);
+  assert.match(register, /Response\.json\(publicData/);
+  assert.match(confirm, /REGISTRATION_BINDING_COOKIE/);
+  assert.match(microsoft, /api\/v1\/auth\/oauth\/resolve/);
+  assert.doesNotMatch(microsoft, /createAppSession\(identity/);
+});
+
 test("uses tenant-scoped signal review and explicit diligence intake", async () => {
   const api = await readBackendV1Source();
   const migration = await readFile(new URL("../../migrations/postgres/0016_signal_review_attribution.sql", import.meta.url), "utf8");
