@@ -11,7 +11,6 @@ const SUBPROCESSORS = [
   ["Tavily (optional)", "Public web search for checking claims and monitoring watchlists", "US / Provider-managed"],
   ["Slack (optional)", "Alerts to a channel your organization sets up, with minimal metadata", "Workspace-configured"],
   ["Resend (optional)", "Sign-in and confirmation email", "US / EU"],
-  ["Stripe (not active yet)", "Checkout and invoices, once paid plans open", "US / EU"],
 ];
 
 export default function SubprocessorsPage() {

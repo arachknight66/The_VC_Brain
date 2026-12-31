@@ -543,19 +543,6 @@ class OAuthResolveRequest(MagicLinkRequest):
     display_name: str = Field(min_length=1, max_length=320)
 
 
-class SubscriptionUpgradeRequestCreate(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    requested_plan_code: Literal["pro", "team", "enterprise"]
-    team_size_estimate: int | None = Field(default=None, ge=1, le=500)
-    note: str = Field(default="", max_length=500)
-
-    @field_validator("note")
-    @classmethod
-    def normalize_note(cls, value: str) -> str:
-        return value.strip()
-
-
 class CompanyChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -569,12 +556,6 @@ class CompanyChatRequest(BaseModel):
         if not cleaned:
             raise ValueError("Question cannot be blank")
         return cleaned
-
-
-class CheckoutSessionRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    plan_code: Literal["pro", "team"]
 
 
 class SsoConfigUpdate(BaseModel):

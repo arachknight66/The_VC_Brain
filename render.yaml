@@ -17,8 +17,6 @@ services:
         value: vc-brain-private-decks
       - key: VC_BRAIN_STORAGE_MAX_BYTES
         value: "750000000"
-      - key: VC_BRAIN_STRIPE_ENABLED
-        value: "false"
       - key: VC_BRAIN_ENABLE_SEMANTIC_SEARCH
         value: "false"
       - key: VC_BRAIN_DB_POOL_MIN_SIZE

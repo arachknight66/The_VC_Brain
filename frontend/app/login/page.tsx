@@ -6,7 +6,6 @@ import { authErrorMessage } from "../auth-errors";
 import { safeRelativeReturnPath } from "../google-auth";
 import { microsoftOAuthConfigured } from "../microsoft-auth";
 import { SignInPanel, type AuthMode } from "../../features/auth/sign-in-panel";
-import { PRICING_TIERS } from "../../features/landing/landing-data";
 import { SiteFooter, SiteHeader } from "../../features/system/site-chrome";
 import styles from "./login-page.module.css";
 
@@ -20,13 +19,10 @@ function resolveMode(raw?: string): AuthMode {
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams?: Promise<{ mode?: string; plan?: string; auth_error?: string; notice?: string; return_to?: string }>;
+  searchParams?: Promise<{ mode?: string; auth_error?: string; notice?: string; return_to?: string }>;
 }) {
   const params = (await searchParams) ?? {};
-  const plan = PRICING_TIERS.find((tier) => tier.id === params.plan && tier.id !== "free");
-  const requested = safeRelativeReturnPath(params.return_to);
-  // Someone who picked a paid plan should land on it, not lose the choice at sign-in.
-  const returnTo = plan && requested === "/" ? "/?view=settings&section=plan" : requested;
+  const returnTo = safeRelativeReturnPath(params.return_to);
 
   if (await getAppUser()) redirect(returnTo);
 
@@ -39,14 +35,9 @@ export default async function LoginPage({
         <h1>{isSignup ? "Create your fund workspace" : "Sign in to your workspace"}</h1>
         <p className={styles.lede}>
           {isSignup
-            ? "Start on the free plan. You don’t need a card."
+            ? "This is a free demo with monthly limits."
             : "Use the same method you signed up with, or the address your team invited."}
         </p>
-        {plan && (
-          <p className={styles.plan}>
-            You picked the {plan.name} plan. Paid plans aren’t open yet, so you’ll start on Free and can request {plan.name} from Settings.
-          </p>
-        )}
         <SignInPanel
           returnTo={returnTo}
           microsoftEnabled={microsoftOAuthConfigured()}

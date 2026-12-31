@@ -204,7 +204,7 @@ export function OnboardingWizard({
             )}
 
             <div className={styles.actions}>
-              <small>Starts on the free plan. AI is off until you set a budget.</small>
+              <small>This is a free demo with monthly limits. AI is off until you set a budget.</small>
               <div className={styles.actionGroup}>
                 <button
                   type="button"
@@ -292,7 +292,7 @@ export function OnboardingWizard({
               <span className="status-tag good">Workspace active</span>
               <h3>{createdPayload.organization.name}</h3>
               <p>
-                Your workspace is ready, on the free plan. Invite your team now, or add your first company.
+                Your workspace is ready. Invite your team now, or add your first company.
               </p>
             </div>
 

@@ -18,14 +18,6 @@
   font-size: 16px;
 }
 
-.plan {
-  margin: calc(var(--space-4) * -1) 0 var(--space-6);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-subtle);
-  color: var(--color-text-secondary);
-}
-
 .terms {
   margin: var(--space-6) 0 0;
   color: var(--color-text-tertiary);

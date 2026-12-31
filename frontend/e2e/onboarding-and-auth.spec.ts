@@ -66,7 +66,7 @@ test("self-serve onboarding creates a new organization workspace and lands in th
   await expect(page.getByText("Aurora Seed Ventures")).toBeVisible();
 });
 
-test("anonymous landing page shows a labelled example claim, plans, and a working path to sign in", async ({ browser }) => {
+test("anonymous landing page shows a labelled example claim, the demo limits, and a working path to sign in", async ({ browser }) => {
   const context = await browser.newContext({
     extraHTTPHeaders: { "x-forwarded-host": "app.vcbrain.example" },
   });
@@ -81,9 +81,9 @@ test("anonymous landing page shows a labelled example claim, plans, and a workin
   await expect(claims.nth(1)).toHaveAttribute("aria-pressed", "true");
   await expect(claims.first()).toHaveAttribute("aria-pressed", "false");
 
-  await expect(page.getByRole("heading", { name: "Pricing" })).toBeVisible();
-  await expect(page.getByText("$99")).toBeVisible();
-  await expect(page.getByText(/nobody is charged yet/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "A free demo, with limits" })).toBeVisible();
+  await expect(page.getByText("10 a month")).toBeVisible();
+  await expect(page.getByRole("main")).not.toContainText(/pricing|upgrade|request (pro|team)/i);
 
   await page.getByRole("banner").getByRole("link", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/login$/);

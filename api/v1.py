@@ -65,9 +65,7 @@ from api.schemas.v1 import (
     MagicLinkVerifyRequest,
     OAuthResolveRequest,
     RegistrationConfirmRequest,
-    SubscriptionUpgradeRequestCreate,
     CompanyChatRequest,
-    CheckoutSessionRequest,
     SsoConfigUpdate,
     MetricSuggestionReview,
 )
@@ -86,14 +84,7 @@ from api.routers.ai_assistant import (
     post_company_chat_message,
     router as ai_assistant_router,
 )
-from api.routers.subscriptions import (
-    get_organization_subscription,
-    create_subscription_upgrade_request,
-    start_subscription_checkout,
-    start_subscription_portal,
-    stripe_webhook,
-    router as subscriptions_router,
-)
+from api.routers.usage import get_workspace_usage, router as usage_router
 from api.routers.auth import (
     register_email_account,
     confirm_registration,
@@ -205,5 +196,5 @@ router.include_router(companies_router)
 router.include_router(monitoring_router)
 router.include_router(diligence_router)
 router.include_router(scenarios_router)
-router.include_router(subscriptions_router)
+router.include_router(usage_router)
 router.include_router(enterprise_router)
