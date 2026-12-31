@@ -52,6 +52,8 @@ class _FakeCursor:
         self.executed.append((query, params))
 
     def fetchone(self):
+        if self.executed and "vc_auth_email_allowance" in self.executed[-1][0]:
+            return ("allowed",)
         return self.rows_by_call.pop(0) if self.rows_by_call else None
 
     def fetchall(self):
@@ -99,7 +101,7 @@ def test_email_register_waits_for_confirmation(monkeypatch):
     assert "user" not in started
     # The browser secret must never travel in the emailed link.
     assert started["binding"] not in started["preview_url"]
-    params = cursor.executed[0][1]
+    params = cursor.executed[1][1]
     assert params[1] == "ada@fund.vc"
     assert "StrongPass2026!" not in params
 

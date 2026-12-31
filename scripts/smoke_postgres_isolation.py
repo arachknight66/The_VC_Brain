@@ -250,7 +250,7 @@ def seed_tenant(owner, suffix: str) -> None:
     owner.execute(
         """INSERT INTO vc_organization_subscriptions(
              organization_id,plan_code,seat_limit,monthly_ai_cap_usd,daily_ai_cap_usd,storage_cap_bytes)
-           VALUES (%s,'free',1,2,1,26214400)""",
+           VALUES (%s,'free',10,2,1,26214400)""",
         (org,),
     )
     owner.execute(

@@ -27,13 +27,13 @@ Focus your bear case on standard early-stage failure modes:
 3. Scale & Capital Intensity: Does this business require excessive capital infusion to scale relative to its actual margin potential?
 4. Team/Founder Key-Person Risk: Is the operation overly dependent on one person without structural support, or is there a critical capability gap (e.g. no technical builder)?
 
-Be maximally critical: weight contradicted and unverifiable claims heavily, treat "unverifiable" build evidence as a major red flag, and identify patterns of founder overstatement.
+Be maximally critical about contradicted claims and patterns of founder overstatement. "Unverifiable" means that no public source was found either way, which is normal for an early company. List such a claim as an open question to check, never as evidence that it is false.
 
 Respond ONLY with a JSON object:
 {{
   "bear_case_summary": "<2-3 sentence thesis outlining the core structural reason why this company is likely to fail>",
   "key_risks": ["risk 1 (focus on GTM, defensibility, or execution)", "risk 2", ...],
-  "unresolved_red_flags": ["red flag 1 (citing specific contradicted/unverifiable evidence)", ...],
+  "unresolved_red_flags": ["red flag 1 (citing the specific contradicted evidence)", ...],
   "what_would_change_my_mind": "<1-2 sentences stating exactly what hard, verifiable evidence would invalidate this bear case>"
 }}"""
 
@@ -45,13 +45,15 @@ def _evidence_bundle(record: FounderRecord) -> dict:
         for k, v in (record.raw_inputs or {}).items()
         if not k.startswith("_") and k != "deck_images"
     }
+    # The prompt is cut to a fixed length. Checked evidence comes first and the deck
+    # last, so a long deck loses its own tail and never the evidence.
     return {
         "company_name": record.company_name,
-        "raw_inputs": filtered_raw_inputs,
         "axis_scores": {k: v.to_dict() for k, v in record.axis_scores.items()},
         "trust_claims": [c.to_dict() for c in record.trust_claims],
         "build_evidence": record.build_evidence.to_dict(),
         "entity_resolution_confidence": record.entity_resolution_confidence,
+        "raw_inputs": filtered_raw_inputs,
     }
 
 
@@ -66,7 +68,7 @@ def _stub_bear_case(bundle: dict) -> dict:
         if claim["contradiction_flag"]:
             red_flags.append(f'Contradicted claim: "{claim["claim_text"]}" (source: {claim["source"] or "none"})')
         elif claim["evidence_category"] == "unverifiable":
-            risks.append(f'Unverified claim with no independent corroboration: "{claim["claim_text"]}"')
+            risks.append(f'Open question, no public source found either way: "{claim["claim_text"]}"')
 
     for axis_name, axis in bundle["axis_scores"].items():
         if axis.get("score", 100) < 55:
@@ -74,7 +76,7 @@ def _stub_bear_case(bundle: dict) -> dict:
 
     be = bundle["build_evidence"]
     if be["tier"] == "unverifiable":
-        red_flags.append("Build claim could not be independently corroborated by any signal checked.")
+        risks.append("Open question: no public signal was found for the build claim, either way.")
     elif be["tier"] == "public_artifact_observed":
         risks.append("A public build artifact was observed, but no human product review is recorded.")
     elif be["tier"] == "endpoint_reachable":

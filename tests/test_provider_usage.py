@@ -37,6 +37,8 @@ def test_usage_accounts_tokens_search_and_uncertain_outcomes_conservatively():
     assert usage.search_queries == 1
     assert usage.actual_cost_estimate_usd == Decimal("0.00118")
     assert usage.settlement_usd == usage.actual_cost_estimate_usd
+    # A call with a receipt holds its cost, no longer its worst case.
+    assert usage.maximum_reserved_usd == usage.actual_cost_estimate_usd
 
     usage.uncertain_outcome = True
     assert usage.settlement_usd == Decimal("0.02")

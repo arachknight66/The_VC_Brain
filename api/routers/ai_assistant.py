@@ -10,6 +10,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request
 from agents import investor_chat_agent, query_agent
 from api.database import DatabaseUnavailable
 from api.deps import _identity, _require_writer, tenant_connection
+from api.interactive_budget import interactive_spend
 from api.schemas.v1 import CompanyChatRequest
 
 router = APIRouter()
@@ -36,9 +37,12 @@ def natural_language_search_companies(
             detail="Acknowledge external AI processing before enabling natural-language filter parsing",
         )
 
-    parsed_filters, parse_status = query_agent.parse_tenant_query(
-        cleaned_query, use_ai_filters=use_ai_filters
-    )
+    with interactive_spend(identity.organization_id, identity.user_id) as usage:
+        parsed_filters, parse_status = query_agent.parse_tenant_query(
+            cleaned_query, use_ai_filters=use_ai_filters
+        )
+    if usage.budget_exhausted:
+        parse_status = "budget_exhausted"
 
     clauses = ["organization_id = %s"]
     params: list[object] = [identity.organization_id]
@@ -280,9 +284,12 @@ def post_company_chat_message(
             "evidence": evidence_items,
             "claims": claims,
         }
-        reply = investor_chat_agent.answer_dossier_question(
-            dossier_context, payload.question, history=history
-        )
+        with interactive_spend(identity.organization_id, identity.user_id) as usage:
+            reply = investor_chat_agent.answer_dossier_question(
+                dossier_context, payload.question, history=history
+            )
+        if usage.budget_exhausted:
+            reply = investor_chat_agent.budget_exhausted_reply()
 
         user_msg_id = f"chat_{uuid.uuid4().hex[:16]}"
         # Both rows share one transaction timestamp, so the id decides their order,

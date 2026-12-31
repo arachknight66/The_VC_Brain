@@ -35,7 +35,8 @@ async function mockAdminWorkspace(page: Page) {
       provider_reviews_pending: 0,
       storage: { used_bytes: 0, reserved_bytes: 0, limit_bytes: 0 },
     } });
-    if (path.endsWith("/organization")) return route.fulfill({ json: { deletion_status: "active", deleted_at: null, purge_after: null } });
+    if (path.endsWith("/organization") && request.method() === "PATCH") return route.fulfill({ json: request.postDataJSON() });
+    if (path.endsWith("/organization")) return route.fulfill({ json: { thesis_summary: "Stages: Seed · No gambling", deletion_status: "active", deleted_at: null, purge_after: null } });
     return route.fulfill({ json: {} });
   });
   return { writes, setRole: (next: string) => { role = next; } };
@@ -63,6 +64,17 @@ test("admins can reach and use fund controls; members and viewers cannot access 
   await budget.getByRole("button", { name: "Save limits" }).click();
   await expect(budget).toContainText("Limits saved.");
 
+  await openSection("Investment thesis");
+  const thesis = page.getByRole("region", { name: "Investment thesis" });
+  await expect(thesis.getByRole("button", { name: "Seed", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(thesis.getByLabel("Notes for your team")).toHaveValue("No gambling");
+  await thesis.getByRole("button", { name: "Series A" }).click();
+  await thesis.getByRole("button", { name: "FinTech" }).click();
+  const savedThesis = page.waitForRequest((request) => request.method() === "PATCH" && request.url().includes("/organization?"));
+  await thesis.getByRole("button", { name: "Save thesis" }).click();
+  expect((await savedThesis).postDataJSON()).toEqual({ thesis_summary: "Stages: Seed, Series A · Sectors: FinTech · No gambling" });
+  await expect(thesis.getByRole("status")).toContainText("Thesis saved.");
+
   await openSection("Team");
   await expect(invite).toBeVisible();
   await expect(team.getByText("Ari Analyst")).toBeVisible();
@@ -74,6 +86,7 @@ test("admins can reach and use fund controls; members and viewers cannot access 
   await expect(invite.getByLabel("One-time invite link")).toHaveValue("https://app.example.test/invite/one-time");
   expect(writes.filter((write) => write.userRole === "admin").map(({ path, method }) => `${method} ${path}`)).toEqual([
     "PUT /api/vc/api/v1/budgets",
+    "PATCH /api/vc/api/v1/organization",
     "PATCH /api/vc/api/v1/members/user-collaborator",
     "POST /api/vc/api/v1/invitations",
   ]);
@@ -82,7 +95,7 @@ test("admins can reach and use fund controls; members and viewers cannot access 
     setRole(nextRole);
     const protectedWrites = writes.length;
     // A typed link to an administrator section falls back to the read-only team list.
-    for (const section of ["team", "budget", "data"]) {
+    for (const section of ["team", "thesis", "budget", "data"]) {
       await page.goto(`/?organizationId=org-admin-controls&view=settings&section=${section}`);
       await expect(page.getByRole("heading", { name: "People", exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Budget and storage" })).toHaveCount(0);

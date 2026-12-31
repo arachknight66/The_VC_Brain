@@ -1,4 +1,4 @@
-"""Per-evaluation provider accounting and a local spend ceiling.
+"""Provider accounting and a local spend ceiling for every paid call.
 
 Prices are operator-supplied because provider pricing changes. The worker
 reserves a PostgreSQL budget before entering this context; each request must
@@ -18,6 +18,10 @@ MAX_PROMPT_CHARS = 24_000
 
 class ProviderBudgetExceeded(RuntimeError):
     pass
+
+
+class ProviderSpendUntracked(ProviderBudgetExceeded):
+    """A paid call was attempted outside any spend ledger."""
 
 
 def _price(name: str) -> Decimal | None:
@@ -53,6 +57,7 @@ class EvaluationUsage:
     uncertain_outcome: bool = False
     budget_exhausted: bool = False
     prompt_truncated: bool = False
+    _held_usd: Decimal = field(default=Decimal("0"), repr=False)
 
     @property
     def pricing_configured(self) -> bool:
@@ -83,7 +88,7 @@ class EvaluationUsage:
         if self.maximum_reserved_usd + upper_bound > self.reservation_usd:
             self.budget_exhausted = True
             raise ProviderBudgetExceeded("This model request would exceed the reserved evaluation budget")
-        self.maximum_reserved_usd += upper_bound
+        self._hold(upper_bound)
         self.provider_calls += 1
 
     def reserve_vision_call(self, prompt_characters: int, image_count: int) -> None:
@@ -105,8 +110,12 @@ class EvaluationUsage:
         if self.maximum_reserved_usd + upper_bound > self.reservation_usd:
             self.budget_exhausted = True
             raise ProviderBudgetExceeded("This vision request would exceed the reserved evaluation budget")
-        self.maximum_reserved_usd += upper_bound
+        self._hold(upper_bound)
         self.provider_calls += 1
+
+    def _hold(self, upper_bound: Decimal) -> None:
+        self.maximum_reserved_usd += upper_bound
+        self._held_usd = upper_bound
 
     def record_model_response(self, response, *, latency_seconds: float | None = None) -> None:
         if latency_seconds is not None:
@@ -120,10 +129,16 @@ class EvaluationUsage:
         self.prompt_tokens += max(0, prompt)
         self.completion_tokens += max(0, completion)
         if self.input_price_per_million is not None and self.output_price_per_million is not None:
-            self.model_cost_estimate_usd += (
+            actual = (
                 Decimal(prompt) * self.input_price_per_million
                 + Decimal(completion) * self.output_price_per_million
             ) / Decimal(1_000_000)
+            self.model_cost_estimate_usd += actual
+            # The receipt is in, so hold what the call cost instead of its worst
+            # case. Known cost plus the next worst case still cannot pass the
+            # reservation, and long evaluations no longer stop early.
+            self.maximum_reserved_usd += actual - self._held_usd
+            self._held_usd = Decimal("0")
 
     def reserve_search(self) -> None:
         if self.tavily_price_per_query is None:
@@ -177,6 +192,14 @@ _current: ContextVar[EvaluationUsage | None] = ContextVar("vc_brain_evaluation_u
 
 def current_usage() -> EvaluationUsage | None:
     return _current.get()
+
+
+def require_usage() -> EvaluationUsage:
+    """Return the ledger for a paid call, or refuse the call when there is none."""
+    usage = _current.get()
+    if usage is None:
+        raise ProviderSpendUntracked("Paid provider calls need a spend reservation")
+    return usage
 
 
 @contextmanager

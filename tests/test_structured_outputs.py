@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import patch
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from utils import openai_client
+from utils.provider_usage import EvaluationUsage, track_evaluation_usage
 
 
 class SampleResponse(BaseModel):
@@ -31,9 +33,33 @@ class FakeClient:
         self.chat = SimpleNamespace(completions=self.completions)
 
 
+def _usage() -> EvaluationUsage:
+    return EvaluationUsage(
+        reservation_usd=Decimal("1"), input_price_per_million=Decimal("1"),
+        output_price_per_million=Decimal("1"), search_pricing_required=False,
+    )
+
+
+def test_every_live_provider_call_is_refused_outside_a_spend_ledger(monkeypatch):
+    from utils import tavily_client
+
+    client = FakeClient('{"score": 82, "rationale": "ok"}')
+    searches = []
+    monkeypatch.setattr(openai_client, "_client", client)
+    monkeypatch.setattr(tavily_client, "_client", SimpleNamespace(search=lambda **kwargs: searches.append(kwargs)))
+
+    openai_client.chat("system", "user")
+    openai_client.chat_json("system", "user")
+    assert openai_client.chat_structured("system", "user", SampleResponse) is None
+    assert openai_client.chat_vision_structured("system", "user", [{"jpeg_base64": ""}], SampleResponse) is None
+    assert tavily_client.search_with_status("query").status == "unavailable"
+    assert client.completions.kwargs is None
+    assert searches == []
+
+
 def test_structured_call_sends_strict_schema_and_validates_response():
     client = FakeClient('{"score": 82, "rationale": "Supported by evidence."}')
-    with patch.object(openai_client, "_client", client):
+    with patch.object(openai_client, "_client", client), track_evaluation_usage(_usage()):
         result = openai_client.chat_structured("system", "user", SampleResponse)
 
     assert isinstance(result, SampleResponse)
@@ -45,7 +71,7 @@ def test_structured_call_sends_strict_schema_and_validates_response():
 
 def test_structured_call_rejects_out_of_range_or_extra_fields():
     client = FakeClient('{"score": 120, "rationale": "Unsupported.", "extra": true}')
-    with patch.object(openai_client, "_client", client):
+    with patch.object(openai_client, "_client", client), track_evaluation_usage(_usage()):
         result = openai_client.chat_structured("system", "user", SampleResponse)
 
     assert result is None
@@ -57,7 +83,7 @@ def test_vision_call_sends_bounded_low_detail_images_and_validates_page_provenan
 
     jpeg = base64.b64encode(b"\xff\xd8\xfffixture").decode("ascii")
     client = FakeClient('{"observations":[{"page_number":3,"observation":"Revenue chart shows a rising line; units are not legible."}]}')
-    with patch.object(openai_client, "_client", client):
+    with patch.object(openai_client, "_client", client), track_evaluation_usage(_usage()):
         result = openai_client.chat_vision_structured(
             "Describe only what is visible.", "Selected page: 3", [{"page_number": 3, "jpeg_base64": jpeg}],
             VisualPageObservationsResponse,

@@ -53,6 +53,43 @@ def _user_payload(row, provider: str) -> dict:
     }
 
 
+def _limit_from_env(name: str, default: int) -> int:
+    try:
+        return max(1, int(os.getenv(name, "") or default))
+    except ValueError:
+        return default
+
+
+def _require_email_allowance(cursor, email: str) -> None:
+    """Stop one address, or the whole site, from being used to send mail in bulk.
+
+    Call this in the transaction that creates the token. The answer is the same
+    whether or not the address has an account.
+    """
+    cursor.execute(
+        "SELECT vc_auth_email_allowance(%s, %s, %s)",
+        (
+            email,
+            _limit_from_env("VC_BRAIN_AUTH_EMAILS_PER_ADDRESS_PER_HOUR", 5),
+            # Resend's free plan stops at 100 emails in a UTC day.
+            _limit_from_env("VC_BRAIN_AUTH_EMAILS_PER_DAY", 90),
+        ),
+    )
+    verdict = cursor.fetchone()[0]
+    if verdict == "address_limit":
+        raise HTTPException(
+            status_code=429,
+            detail="We have sent several emails to this address in the last hour. Open the newest one, or try again later.",
+            headers={"Retry-After": "3600"},
+        )
+    if verdict != "allowed":
+        raise HTTPException(
+            status_code=429,
+            detail="We have reached today’s limit for sign-in emails. Use Google to sign in, or try again tomorrow.",
+            headers={"Retry-After": "3600"},
+        )
+
+
 def _start_email_confirmation(
     *,
     email: str,
@@ -73,6 +110,7 @@ def _start_email_confirmation(
     try:
         with tenant_connection("auth-context", f"user:{email}") as connection:
             with connection.cursor() as cursor:
+                _require_email_allowance(cursor, email)
                 cursor.execute(
                     "SELECT vc_create_registration_token(%s, %s, %s, %s, %s, %s, %s, %s, %s)",
                     (
@@ -214,6 +252,7 @@ def request_magic_link(payload: MagicLinkRequest, request: Request) -> dict:
     try:
         with tenant_connection("auth-context", f"user:{payload.email}") as connection:
             with connection.cursor() as cursor:
+                _require_email_allowance(cursor, payload.email)
                 cursor.execute(
                     "SELECT vc_create_auth_email_token(%s, %s, 'magic_link', %s, %s)",
                     (token_id, payload.email, token_hash, expires_at),

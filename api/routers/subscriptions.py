@@ -168,7 +168,7 @@ def get_organization_subscription(request: Request) -> dict:
                 cursor.execute(
                     """SELECT COUNT(*) FROM vc_evaluations
                        WHERE organization_id = %s
-                         AND created_at >= date_trunc('month', now())""",
+                         AND created_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')""",
                     (identity.organization_id,),
                 )
                 evaluations_this_month = int(cursor.fetchone()[0])
@@ -181,10 +181,7 @@ def get_organization_subscription(request: Request) -> dict:
                 storage_used_bytes = int(cursor.fetchone()[0])
 
                 cursor.execute(
-                    """SELECT COALESCE(SUM(COALESCE(settled_usd, estimated_usd)), 0)
-                       FROM vc_usage_reservations
-                       WHERE organization_id = %s
-                         AND reserved_at >= (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')""",
+                    "SELECT vc_ai_spend_this_month(%s)",
                     (identity.organization_id,),
                 )
                 ai_spend_month_usd = float(cursor.fetchone()[0])

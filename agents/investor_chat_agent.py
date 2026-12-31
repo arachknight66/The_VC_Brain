@@ -170,6 +170,19 @@ def answer_followup(record: FounderRecord, briefing_steps: list[dict], question:
     return text
 
 
+def budget_exhausted_reply() -> dict:
+    """What the chat says when the AI budget refused the call."""
+    return {
+        "status": "budget_exhausted",
+        "answer": (
+            "No AI call was made, because AI spending is switched off or its limit is used up. "
+            "Your question is saved. An administrator can check the limits in Settings, under Budget and storage."
+        ),
+        "reasoning_steps": [],
+        "cited_evidence_ids": [],
+    }
+
+
 def answer_dossier_question(
     dossier_context: dict,
     question: str,

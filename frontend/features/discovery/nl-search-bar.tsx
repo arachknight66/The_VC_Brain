@@ -108,7 +108,7 @@ export function NlSearchBar({
         {filters && (
           <div className={styles.chips} aria-label="Extracted search filters">
             <span className={styles.chip}>
-              {status === "ai_parsed" ? "Read by AI" : status === "lexical_fallback" ? "AI unavailable, matched keywords" : "Matched keywords"}
+              {status === "ai_parsed" ? "Read by AI" : status === "budget_exhausted" ? "AI limit reached, matched keywords" : status === "lexical_fallback" ? "AI unavailable, matched keywords" : "Matched keywords"}
             </span>
             {filters.sector && <span className={styles.chip}>Sector: {filters.sector}</span>}
             {filters.stage && <span className={styles.chip}>Stage: {filters.stage}</span>}

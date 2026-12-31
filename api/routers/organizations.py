@@ -87,6 +87,7 @@ from api.schemas.v1 import (
     OrganizationBudgetUpdate,
     OrganizationCreate,
     OrganizationDeletionConfirmation,
+    OrganizationThesisUpdate,
     SavedSearchCreate,
     SemanticIndexAccepted,
     SemanticIndexRequest,
@@ -201,7 +202,8 @@ def get_organization_lifecycle(request: Request) -> dict:
                     """SELECT organization.name, organization.deleted_at, organization.purge_after,
                               organization.deletion_status, membership.role, lower(user_row.email),
                               purge_job.id, purge_job.status, purge_job.available_at,
-                              purge_job.attempt_count, purge_job.failure_code, purge_job.failure_detail
+                              purge_job.attempt_count, purge_job.failure_code, purge_job.failure_detail,
+                              organization.thesis_summary
                        FROM vc_organizations AS organization
                        JOIN vc_memberships AS membership ON membership.organization_id=organization.id
                        JOIN vc_users AS user_row ON user_row.id=membership.user_id
@@ -225,8 +227,36 @@ def get_organization_lifecycle(request: Request) -> dict:
             "job_id": row[6], "status": row[7], "available_at": row[8],
             "attempt_count": row[9], "failure_code": row[10], "failure_detail": row[11],
         }
-    return {"organization_id": identity.organization_id, "name": row[0], "deleted_at": row[1],
+    return {"organization_id": identity.organization_id, "name": row[0], "thesis_summary": row[12] or "", "deleted_at": row[1],
             "purge_after": row[2], "deletion_status": row[3], "role": row[4], "purge_job": purge_job}
+
+@router.patch("/organization")
+def update_organization_thesis(payload: OrganizationThesisUpdate, request: Request) -> dict:
+    """Change the thesis that new evaluations are screened against."""
+    _require_admin(request)
+    identity = _identity(request)
+    try:
+        with tenant_connection(identity.organization_id, identity.user_id) as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    """UPDATE vc_organizations SET thesis_summary = %s
+                       WHERE id = %s AND deleted_at IS NULL
+                       RETURNING thesis_summary""",
+                    (payload.thesis_summary, identity.organization_id),
+                )
+                row = cursor.fetchone()
+                if row is None:
+                    raise HTTPException(status_code=404, detail="Organization not found")
+                cursor.execute(
+                    """INSERT INTO vc_audit_events
+                         (id, organization_id, actor_user_id, action, metadata)
+                       VALUES (%s, %s, %s, 'updated investment thesis', %s::jsonb)""",
+                    (uuid.uuid4().hex, identity.organization_id, identity.user_id,
+                     json.dumps({"thesis_summary": row[0]})),
+                )
+    except DatabaseUnavailable as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"organization_id": identity.organization_id, "thesis_summary": row[0]}
 
 @router.delete("/organization")
 def request_organization_deletion(payload: OrganizationDeletionConfirmation, request: Request) -> dict:
@@ -522,6 +552,23 @@ def remove_organization_member(user_id: str, request: Request) -> dict:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"user_id": user_id, "status": "revoked"}
 
+def _require_free_seat(
+    cursor, organization_id: str, *, user_id: str | None = None, invited_email: str | None = None,
+) -> None:
+    """Refuse a new member or invitation once the plan's seats are taken."""
+    try:
+        cursor.execute("SELECT vc_require_free_seat(%s, %s, %s)", (organization_id, user_id, invited_email))
+    except Exception as exc:
+        if getattr(exc, "sqlstate", None) != "VCS01":
+            raise
+        detail = (
+            f"{exc.diag.message_primary} Remove a member or an open invitation, or ask for a larger plan."
+            if invited_email
+            else "This workspace has no free seat left. Ask its administrator to make room, then open the link again."
+        )
+        raise HTTPException(status_code=409, detail=detail) from exc
+
+
 @router.post("/invitations", status_code=201)
 def create_invitation(payload: InvitationCreate, request: Request) -> dict:
     if _role(request) != "admin":
@@ -533,6 +580,7 @@ def create_invitation(payload: InvitationCreate, request: Request) -> dict:
     try:
         with tenant_connection(identity.organization_id, identity.user_id) as connection:
             with connection.cursor() as cursor:
+                _require_free_seat(cursor, identity.organization_id, invited_email=payload.email)
                 cursor.execute(
                     """INSERT INTO vc_invitations
                          (id, organization_id, invited_email, role, token_hash, invited_by, expires_at)
@@ -583,6 +631,7 @@ def accept_invitation(payload: InvitationAccept, request: Request) -> dict:
                 invitation = cursor.fetchone()
                 if not invitation:
                     raise HTTPException(status_code=400, detail="Invitation is invalid, expired, revoked, or for another account")
+                _require_free_seat(cursor, identity.organization_id, user_id=identity.user_id)
                 cursor.execute(
                     """INSERT INTO vc_users (id, email, display_name)
                        VALUES (%s, %s, %s)

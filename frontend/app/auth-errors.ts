@@ -13,6 +13,7 @@ const AUTH_ERRORS = {
   link_invalid: "That sign-in link has expired or was already used. Request a new one below.",
   confirmation_invalid: "That confirmation link has expired or was already used. Create the account again to get a new one.",
   email_unavailable: "We can’t send email yet, so this account can’t be confirmed. Use Google to sign in for now.",
+  email_limit: "Too many sign-in emails were requested. Open the newest one, or try again later.",
   service_unavailable: "Sign-in is temporarily unavailable. Please try again in a minute.",
   failed: "We couldn’t sign you in. Please try again, or use another method.",
 } as const;
@@ -31,6 +32,7 @@ export function authErrorCode(error: unknown): AuthErrorCode {
   if (/login state|login nonce|incomplete .* login response/.test(message)) return "session_mismatch";
   if (/not approved|not allowed|not permitted|allowlist|not authorized/.test(message)) return "not_allowed";
   if (/did not provide/.test(message)) return "no_email";
+  if (/several emails|sign-in emails/.test(message)) return "email_limit";
   if (/email delivery is not configured/.test(message)) return "email_unavailable";
   if (/service unavailable|could not be delivered|fetch failed/.test(message)) return "service_unavailable";
   return "failed";
