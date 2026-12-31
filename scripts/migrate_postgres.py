@@ -268,6 +268,11 @@ def main() -> None:
             "vc_create_self_serve_organization(text, text, text, text, text, text, text, integer)",
             "vc_list_worker_candidate_organizations(integer)",
             "vc_apply_subscription_billing_event(text, text, text, text, text, text, text, text)",
+            "vc_plan_limits(text)",
+            "vc_ai_spend_this_month(text)",
+            "vc_require_evaluation_allowance(text)",
+            "vc_require_free_seat(text, text, text)",
+            "vc_auth_email_allowance(text, integer, integer)",
         ):
             connection.execute(
                 sql.SQL("GRANT EXECUTE ON FUNCTION " + fn_signature + " TO {}").format(

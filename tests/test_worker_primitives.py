@@ -273,3 +273,25 @@ def test_ephemeral_store_keeps_immutable_evaluation_score_history():
     assert stored.founder_id == "persistent-founder-id"
     assert stored.first_seen_at == previous.first_seen_at
     assert [entry.value for entry in stored.founder_score.history] == [58.0, 72.0]
+
+
+def test_worker_resumes_from_the_newest_snapshot_whatever_its_stage():
+    from datetime import datetime, timedelta, timezone
+
+    def stage(value: float, minute: int | None) -> dict:
+        record = FounderRecord(name="Ada", company_name="Signal Works", source_channel="inbound")
+        record.founder_score.value = value
+        at = None if minute is None else datetime(2026, 12, 31, tzinfo=timezone.utc) + timedelta(minutes=minute)
+        return {"status": "succeeded", "checkpoint": {"record": record.to_dict()}, "checkpointed_at": at}
+
+    intake = {"founder_name": "Ada", "company_name": "Signal Works"}
+
+    def restored(stages: dict) -> float:
+        return _record_from_work({"input": intake, "stages": stages}).founder_score.value
+
+    # The score is computed after the adversarial review and used to be lost here.
+    assert restored({"adversarial": stage(50, 1), "composite_score": stage(71, 2)}) == 71
+    # A stage that ran again on a second attempt is newer than the stages after it.
+    assert restored({"market_axis": stage(64, 9), "trust_score": stage(50, 3)}) == 64
+    # Rows saved before times were recorded fall back to the running order.
+    assert restored({"composite_score": stage(71, None), "adversarial": stage(50, None)}) == 71

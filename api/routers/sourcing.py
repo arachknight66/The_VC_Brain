@@ -289,7 +289,7 @@ def promote_sourcing_signal(
         raise HTTPException(status_code=409, detail={"code": "idempotency_conflict", "message": str(exc)}) from exc
     except RateLimitExceeded as exc:
         raise HTTPException(
-            status_code=429, detail={"code": "intake_rate_limited", "message": str(exc)},
+            status_code=429, detail={"code": exc.code, "message": str(exc)},
             headers={"Retry-After": str(exc.retry_after_seconds)},
         ) from exc
     except DatabaseUnavailable as exc:

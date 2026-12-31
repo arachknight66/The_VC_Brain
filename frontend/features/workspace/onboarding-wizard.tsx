@@ -3,6 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { Check, Copy, Plus, UserPlus } from "lucide-react";
 import { responseData, type Organization } from "./types";
+import { formatThesis, SECTOR_OPTIONS, STAGE_OPTIONS } from "./thesis";
 import styles from "./onboarding-wizard.module.css";
 
 type FundType = "solo" | "fund" | "cvc";
@@ -18,9 +19,6 @@ const FUND_OPTIONS: Array<{ value: FundType; label: string; hint: string }> = [
   { value: "cvc", label: "Corporate VC", hint: "Strategic venture arm" },
 ];
 
-const STAGE_OPTIONS = ["Pre-seed", "Seed", "Series A", "Series B+"];
-const SECTOR_OPTIONS = ["AI & Infra", "Developer Tools", "Climate & Energy", "FinTech", "Enterprise SaaS", "Bio & Health"];
-
 export function OnboardingWizard({
   userEmail,
   onCreated,
@@ -33,7 +31,7 @@ export function OnboardingWizard({
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [name, setName] = useState("");
   const [fundType, setFundType] = useState<FundType>("fund");
-  const [stages, setStages] = useState<string[]>(["Seed"]);
+  const [stages, setStages] = useState<string[]>([]);
   const [sectors, setSectors] = useState<string[]>([]);
   const [thesis, setThesis] = useState("");
   const [busy, setBusy] = useState(false);
@@ -51,14 +49,6 @@ export function OnboardingWizard({
     setter(list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   };
 
-  const buildThesisSummary = () => {
-    const parts: string[] = [];
-    if (stages.length > 0) parts.push(`Stages: ${stages.join(", ")}`);
-    if (sectors.length > 0) parts.push(`Sectors: ${sectors.join(", ")}`);
-    if (thesis.trim()) parts.push(thesis.trim());
-    return parts.join(" · ").slice(0, 500);
-  };
-
   const createWorkspace = async (enterLaunchStep: boolean) => {
     if (name.trim().length < 2) return;
     setBusy(true);
@@ -71,7 +61,7 @@ export function OnboardingWizard({
           body: JSON.stringify({
             name: name.trim(),
             fund_type: fundType,
-            thesis_summary: buildThesisSummary(),
+            thesis_summary: formatThesis({ stages, sectors, notes: thesis }),
           }),
         }),
       )) as CreatedPayload;
@@ -235,7 +225,7 @@ export function OnboardingWizard({
         {step === 2 && (
           <form className={styles.form} onSubmit={handleStep2Submit}>
             <div className={styles.field}>
-              <span>Target investment stages</span>
+              <span>Target investment stages (optional)</span>
               <div className={styles.tagGrid} role="group" aria-label="Target investment stages">
                 {STAGE_OPTIONS.map((stage) => (
                   <button

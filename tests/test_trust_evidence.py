@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 from unittest.mock import patch
 
 from agents import trust_score_agent
@@ -247,5 +249,39 @@ def test_scoring_uses_evidence_confidence_separately_from_model_opinion():
         evidence_references=[ClaimEvidenceReference(evidence.evidence_id, "reported $10m ARR")],
     ))
 
-    assert SCORING_FORMULA_VERSION == "evidence-grounded-v2"
-    assert _trust_component(record) == 20.0
+    assert SCORING_FORMULA_VERSION == "evidence-grounded-v3"
+    # One verified claim on the neutral prior, whatever the search relevance was.
+    assert _trust_component(record) == pytest.approx(200 / 3)
+
+    unverifiable = TrustClaim(claim_text="We have a waitlist.", confidence=0.9, evidence_category="unverifiable")
+    record.trust_claims.extend([unverifiable] * 5)
+    assert _trust_component(record) == pytest.approx(200 / 3)
+
+    # A contradiction counts only with a stored excerpt behind it.
+    record.trust_claims.append(TrustClaim(
+        claim_text="We have 900 customers.", confidence=0.9, evidence_category="known_verified", contradiction_flag=True,
+    ))
+    assert _trust_component(record) == pytest.approx(200 / 3)
+    record.trust_claims[-1].evidence_references = [ClaimEvidenceReference(evidence.evidence_id, "reported $10m ARR")]
+    assert _trust_component(record) == pytest.approx(50.0)
+
+
+def test_unverifiable_claims_lower_confidence_but_never_the_score():
+    from memory.models import TrustClaim
+    from memory.scoring import compute_founder_score
+
+    silent = FounderRecord(name="Founder", company_name="Quiet Co", source_channel="inbound")
+    claiming = FounderRecord(name="Founder", company_name="Quiet Co", source_channel="inbound")
+    claiming.trust_claims = [TrustClaim(claim_text="We have pilots.", confidence=0.9, evidence_category="unverifiable")]
+    claiming.build_evidence.tier = "unverifiable"
+    compute_founder_score(silent)
+    compute_founder_score(claiming)
+    assert claiming.founder_score.value == silent.founder_score.value
+    assert claiming.founder_score.confidence < silent.founder_score.confidence
+
+    values = []
+    for tier in ("unverifiable", "endpoint_reachable", "public_artifact_observed", "human_verified"):
+        claiming.build_evidence.tier = tier
+        compute_founder_score(claiming)
+        values.append(claiming.founder_score.value)
+    assert values == sorted(set(values))

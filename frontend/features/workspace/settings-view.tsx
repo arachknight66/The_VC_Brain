@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Settings } from "lucide-react";
+import { FundThesisSettings } from "../admin/fund-thesis";
 import { ProductInvite, ProductTeamAccess, TeamRoster } from "../admin/team-access";
 import { ProductOrganizationExport, ProductOrganizationLifecycle } from "../admin/organization-lifecycle";
 import { SubscriptionPanel } from "../billing/subscription-panel";
@@ -9,11 +10,12 @@ import { ProductBudget } from "../operations/budget-panel";
 import { ProductSlackNotifications } from "../operations/slack-notifications";
 import { responseData, type Organization, type OrganizationMember } from "./types";
 
-export type SettingsSection = "team" | "plan" | "budget" | "alerts" | "data";
+export type SettingsSection = "team" | "thesis" | "plan" | "budget" | "alerts" | "data";
 type Role = "admin" | "member" | "viewer" | "";
 
 const SECTIONS: Array<{ id: SettingsSection; label: string; adminOnly?: boolean }> = [
   { id: "team", label: "Team" },
+  { id: "thesis", label: "Investment thesis", adminOnly: true },
   { id: "plan", label: "Plan and usage" },
   { id: "budget", label: "Budget and storage", adminOnly: true },
   { id: "alerts", label: "Slack alerts" },
@@ -53,6 +55,7 @@ export function SettingsView({ organization, role, members, section, onSection, 
           <ProductInvite organizationId={organization.id} />
           <ProductTeamAccess key={`team:${organization.id}`} organizationId={organization.id} />
         </> : <TeamRoster members={members} />)}
+        {active === "thesis" && <FundThesisSettings key={`thesis:${organization.id}`} organizationId={organization.id} />}
         {active === "plan" && <SubscriptionPanel key={`plan:${organization.id}`} organizationId={organization.id} role={role} />}
         {active === "budget" && <ProductBudget key={`budget:${organization.id}`} organizationId={organization.id} readResponse={responseData} />}
         {active === "alerts" && <ProductSlackNotifications key={`alerts:${organization.id}:${role}`} organizationId={organization.id} role={role} readResponse={responseData} />}

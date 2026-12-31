@@ -3,6 +3,9 @@
 If OPENAI_API_KEY is missing (or a call fails), falls back to a
 deterministic stub response so the pipeline still runs end-to-end
 without erroring or costing money.
+
+A live call is refused unless it runs inside ``track_evaluation_usage``, so no
+caller can spend money that the budget does not see.
 """
 from __future__ import annotations
 
@@ -18,6 +21,7 @@ from utils.provider_usage import (
     MAX_COMPLETION_TOKENS,
     ProviderBudgetExceeded,
     current_usage,
+    require_usage,
 )
 from utils.runtime_mode import current_mode
 
@@ -73,10 +77,9 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
 
     try:
         started = time.monotonic()
-        usage = current_usage()
-        if usage:
-            system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
-            usage.reserve_model_call(len(system_prompt) + len(user_prompt))
+        usage = require_usage()
+        system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
+        usage.reserve_model_call(len(system_prompt) + len(user_prompt))
         kwargs = {}
         if json_mode:
             kwargs["response_format"] = {"type": "json_object"}
@@ -90,8 +93,7 @@ def chat(system_prompt: str, user_prompt: str, *, json_mode: bool = False, tempe
             max_completion_tokens=MAX_COMPLETION_TOKENS,
             **kwargs,
         )
-        if usage:
-            usage.record_model_response(response, latency_seconds=time.monotonic() - started)
+        usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         return response.choices[0].message.content or ""
     except ProviderBudgetExceeded as exc:
         logger.warning("OpenAI call held by evaluation budget (%s)", exc.__class__.__name__)
@@ -135,10 +137,9 @@ def chat_structured(
     }
     try:
         started = time.monotonic()
-        usage = current_usage()
-        if usage:
-            system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
-            usage.reserve_model_call(len(system_prompt) + len(user_prompt))
+        usage = require_usage()
+        system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
+        usage.reserve_model_call(len(system_prompt) + len(user_prompt))
         response = _client.chat.completions.create(
             model=MODEL,
             temperature=temperature,
@@ -149,8 +150,7 @@ def chat_structured(
             response_format=response_format,
             max_completion_tokens=MAX_COMPLETION_TOKENS,
         )
-        if usage:
-            usage.record_model_response(response, latency_seconds=time.monotonic() - started)
+        usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         message = response.choices[0].message
         if getattr(message, "refusal", None):
             logger.warning("OpenAI refused structured response for schema %s", schema_name)
@@ -188,9 +188,9 @@ def chat_vision_structured(
     }}
     usage = current_usage()
     try:
-        if usage:
-            system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
-            usage.reserve_vision_call(len(system_prompt) + len(user_prompt), len(images))
+        usage = require_usage()
+        system_prompt, user_prompt = usage.bound_prompt(system_prompt, user_prompt)
+        usage.reserve_vision_call(len(system_prompt) + len(user_prompt), len(images))
         content: list[dict] = [{"type": "text", "text": user_prompt}]
         for page in images:
             encoded = page.get("jpeg_base64")
@@ -208,8 +208,7 @@ def chat_vision_structured(
             messages=[{"role": "system", "content": system_prompt}, {"role": "user", "content": content}],
             response_format=response_format, max_completion_tokens=MAX_COMPLETION_TOKENS,
         )
-        if usage:
-            usage.record_model_response(response, latency_seconds=time.monotonic() - started)
+        usage.record_model_response(response, latency_seconds=time.monotonic() - started)
         message = response.choices[0].message
         if getattr(message, "refusal", None) or not message.content:
             return None

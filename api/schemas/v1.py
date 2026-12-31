@@ -456,6 +456,17 @@ class OrganizationCreate(BaseModel):
         return value.strip()
 
 
+class OrganizationThesisUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    thesis_summary: str = Field(max_length=500)
+
+    @field_validator("thesis_summary")
+    @classmethod
+    def normalize_thesis(cls, value: str) -> str:
+        return value.strip()
+
+
 class EmailRegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

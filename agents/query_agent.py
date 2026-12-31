@@ -270,7 +270,8 @@ def parse_tenant_query(query_text: str, *, use_ai_filters: bool = False) -> tupl
     """Parse a natural-language company discovery query with honest lexical fallback.
 
     Returns ``(filters_dict, parse_status)`` where ``parse_status`` is one of
-    ``'ai_parsed'``, ``'lexical_only'``, or ``'lexical_fallback'``.
+    ``'ai_parsed'``, ``'lexical_only'``, or ``'lexical_fallback'``. The API adds
+    ``'budget_exhausted'`` when the AI budget refused the call.
     """
     cleaned = (query_text or "").strip()
     empty = {

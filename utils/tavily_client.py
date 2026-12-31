@@ -11,7 +11,7 @@ import os
 import time
 from dataclasses import dataclass
 from utils.runtime_mode import current_mode
-from utils.provider_usage import ProviderBudgetExceeded, current_usage
+from utils.provider_usage import ProviderBudgetExceeded, current_usage, require_usage
 from utils.safe_urls import safe_public_http_url
 
 try:
@@ -82,16 +82,13 @@ def search_with_status(query: str, *, max_results: int = 5) -> SearchOutcome:
         return SearchOutcome([], "unavailable")
     started = time.monotonic()
     try:
-        usage = current_usage()
-        if usage:
-            usage.reserve_search()
+        usage = require_usage()
+        usage.reserve_search()
         response = _client.search(query=query, max_results=max_results)
-        if usage:
-            usage.record_search_latency(time.monotonic() - started)
+        usage.record_search_latency(time.monotonic() - started)
         results = _normalize_results(response, max_results)
         if results is None:
-            if usage:
-                usage.uncertain_outcome = True
+            usage.uncertain_outcome = True
             return SearchOutcome([], "unavailable")
         return SearchOutcome(results, "available" if results else "empty")
     except Exception as exc:  # noqa: BLE001

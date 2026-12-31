@@ -107,7 +107,7 @@ def test_organization_status_exposes_purge_failure_and_retry_state(monkeypatch):
             return (
                 "Example Fund", datetime(2026, 11, 16, tzinfo=UTC), deadline, "pending",
                 "admin", "admin@example.test", "purge-job", "queued", deadline, 2,
-                "storage_unavailable", "Private storage is unavailable; cleanup will retry.",
+                "storage_unavailable", "Private storage is unavailable; cleanup will retry.", "",
             )
 
     class Connection:

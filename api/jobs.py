@@ -7,6 +7,7 @@ import os
 import re
 import uuid
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from difflib import SequenceMatcher
 from typing import Any
 
@@ -50,9 +51,25 @@ class IdempotencyConflictError(ValueError):
 
 
 class RateLimitExceeded(RuntimeError):
+    code = "intake_rate_limited"
+
     def __init__(self, retry_after_seconds: int = 3600):
         super().__init__("Request limit reached for this user")
         self.retry_after_seconds = retry_after_seconds
+
+
+class PlanLimitReached(RateLimitExceeded):
+    """The plan's monthly evaluations are used up. The database words the message."""
+
+    code = "plan_evaluation_limit"
+
+    def __init__(self, message: str):
+        now = datetime.now(timezone.utc)
+        next_month = (now.replace(day=1) + timedelta(days=32)).replace(
+            day=1, hour=0, minute=0, second=0, microsecond=0
+        )
+        super().__init__(max(1, int((next_month - now).total_seconds())))
+        self.args = (message,)
 
 
 class ArtifactStorageUnavailable(RuntimeError):
@@ -767,6 +784,12 @@ class PostgresJobRepository:
                 artifact = request.get("artifact")
                 if artifact:
                     evaluation_input["artifact_id"] = artifact["id"]
+                try:
+                    cursor.execute("SELECT vc_require_evaluation_allowance(%s)", (organization_id,))
+                except Exception as exc:
+                    if getattr(exc, "sqlstate", None) == "VCE01":
+                        raise PlanLimitReached(exc.diag.message_primary) from exc
+                    raise
                 cursor.execute(
                     """INSERT INTO vc_evaluations
                        (id, organization_id, company_id, run_number, status, input_json, created_by)
@@ -1159,6 +1182,11 @@ class PostgresJobRepository:
                 if not evaluation:
                     raise JobNotFoundError("Evaluation not found")
                 cursor.execute(
+                    "SELECT thesis_summary FROM vc_organizations WHERE id = %s",
+                    (lease.organization_id,),
+                )
+                thesis_row = cursor.fetchone()
+                cursor.execute(
                     """SELECT result_json FROM vc_evaluations
                        WHERE organization_id = %s AND company_id = %s
                          AND run_number < %s AND result_json IS NOT NULL
@@ -1167,7 +1195,8 @@ class PostgresJobRepository:
                 )
                 previous_row = cursor.fetchone()
                 cursor.execute(
-                    """SELECT stage_key, status, checkpoint
+                    """SELECT stage_key, status, checkpoint,
+                              COALESCE(checkpointed_at, completed_at, started_at)
                        FROM vc_job_stages
                        WHERE organization_id = %s AND job_id = %s""",
                     (lease.organization_id, lease.job_id),
@@ -1205,10 +1234,12 @@ class PostgresJobRepository:
             "input": intake,
             "evaluation_status": evaluation[1],
             "previous_result": previous,
+            "thesis_summary": (thesis_row[0] if thesis_row else "") or "",
             "stages": {
                 row[0]: {
                     "status": row[1],
                     "checkpoint": row[2] if isinstance(row[2], dict) else json.loads(row[2]),
+                    "checkpointed_at": row[3],
                 }
                 for row in stages
             },
@@ -1673,17 +1704,18 @@ class PostgresJobRepository:
                 cursor.execute(
                     """INSERT INTO vc_job_stages
                          (id, organization_id, job_id, stage_key, status, checkpoint,
-                          failure_code, started_at, completed_at, duration_ms)
+                          failure_code, started_at, completed_at, duration_ms, checkpointed_at)
                        VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s,
                                CASE WHEN %s = 'running' THEN now() ELSE NULL END,
                                CASE WHEN %s IN ('succeeded', 'partial', 'failed', 'skipped') THEN now() ELSE NULL END,
-                               %s)
+                               %s, now())
                        ON CONFLICT (job_id, stage_key) DO UPDATE SET
                          status = EXCLUDED.status, checkpoint = EXCLUDED.checkpoint,
                          failure_code = EXCLUDED.failure_code,
                          started_at = COALESCE(vc_job_stages.started_at, EXCLUDED.started_at),
                          completed_at = EXCLUDED.completed_at,
-                         duration_ms = EXCLUDED.duration_ms""",
+                         duration_ms = EXCLUDED.duration_ms,
+                         checkpointed_at = EXCLUDED.checkpointed_at""",
                     (
                         str(uuid.uuid4()), lease.organization_id, lease.job_id, stage_key, status,
                         json.dumps(checkpoint), failure_code, status, status, duration_ms,

@@ -898,7 +898,11 @@ export interface paths {
         delete: operations["request_organization_deletion_api_v1_organization_delete"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Organization Thesis
+         * @description Change the thesis that new evaluations are screened against.
+         */
+        patch: operations["update_organization_thesis_api_v1_organization_patch"];
         trace?: never;
     };
     "/api/v1/organization-exports": {
@@ -1647,6 +1651,11 @@ export interface components {
         OrganizationDeletionConfirmation: {
             /** Confirmation */
             confirmation: string;
+        };
+        /** OrganizationThesisUpdate */
+        OrganizationThesisUpdate: {
+            /** Thesis Summary */
+            thesis_summary: string;
         };
         /** RegistrationConfirmRequest */
         RegistrationConfirmRequest: {
@@ -3839,6 +3848,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["OrganizationDeletionConfirmation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_organization_thesis_api_v1_organization_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationThesisUpdate"];
             };
         };
         responses: {
