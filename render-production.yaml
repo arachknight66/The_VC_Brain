@@ -44,6 +44,8 @@ services:
         sync: false
       - key: VC_BRAIN_WEBHOOK_ENCRYPTION_KEY
         sync: false
+      - key: GEMINI_API_KEY
+        sync: false
       - key: OPENAI_API_KEY
         sync: false
       - key: TAVILY_API_KEY
@@ -72,6 +74,8 @@ services:
       - key: VC_BRAIN_SUPABASE_SERVICE_KEY
         sync: false
       - key: VC_BRAIN_WEBHOOK_ENCRYPTION_KEY
+        sync: false
+      - key: GEMINI_API_KEY
         sync: false
       - key: OPENAI_API_KEY
         sync: false

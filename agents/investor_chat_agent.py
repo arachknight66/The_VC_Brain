@@ -94,7 +94,7 @@ def _stub_plain_summary(record: FounderRecord) -> str:
     return (
         f"[stub mode] {record.company_name} currently scores {fs.value:.0f}/100 with {fs.confidence:.0%} "
         f"confidence{basis}. Build evidence is '{record.build_evidence.tier}'. This is a placeholder summary "
-        "generated without a live LLM call -- rerun with a working OPENAI_API_KEY for a real briefing."
+        "generated without a live LLM call -- rerun with a working model API key for a real briefing."
     )
 
 

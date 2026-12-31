@@ -337,7 +337,7 @@ def process_evaluation(lease: JobLease, jobs: PostgresJobRepository | None = Non
             persist_evaluation_result(
                 lease=lease, evaluation_id=evaluation_id, record=record, usage=None,
                 job_status="awaiting_review", failure_code="provider_not_configured",
-                failure_detail="Configure the OpenAI provider and pricing before retrying this evaluation.",
+                failure_detail="Configure the AI provider and pricing before retrying this evaluation.",
             )
             return
 

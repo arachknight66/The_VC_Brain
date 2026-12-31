@@ -110,7 +110,43 @@ def test_calls_send_only_arguments_the_model_accepts(monkeypatch):
         openai_client.chat_structured("system", "user", SampleResponse)
         assert client.completions.kwargs["reasoning_effort"] == "none"
 
+    monkeypatch.setattr(openai_client, "MODEL", "gemini-3.5-flash-lite")
+    with track_evaluation_usage(_usage()):
+        openai_client.chat("system", "user")
+    assert client.completions.kwargs["reasoning_effort"] == "minimal"
+
     monkeypatch.setattr(openai_client, "MODEL", "gpt-4.1")
     with track_evaluation_usage(_usage()):
         openai_client.chat("system", "user")
     assert "reasoning_effort" not in client.completions.kwargs
+
+
+def test_gemini_key_selects_its_endpoint_model_and_prices():
+    """A fresh process, because the client is built once at import."""
+    import os
+    import subprocess
+    import sys
+
+    script = (
+        "from utils import openai_client as c; from utils.provider_usage import EvaluationUsage as U; from decimal import Decimal; "
+        "u = U(reservation_usd=Decimal('1'), search_pricing_required=False); "
+        "print(c.MODEL, c._client.base_url, c._client.api_key, u.input_price_per_million, u.output_price_per_million)"
+    )
+    env = {
+        **os.environ, "GEMINI_API_KEY": "gemini-key", "OPENAI_API_KEY": "openai-key", "GEMINI_MODEL": "",
+        "VC_BRAIN_GEMINI_INPUT_USD_PER_1M": "0.30", "VC_BRAIN_GEMINI_OUTPUT_USD_PER_1M": "2.50",
+        "VC_BRAIN_OPENAI_INPUT_USD_PER_1M": "9", "VC_BRAIN_OPENAI_OUTPUT_USD_PER_1M": "9",
+    }
+    result = subprocess.run([sys.executable, "-c", script], env=env, capture_output=True, text=True, check=True)
+    assert result.stdout.split() == [
+        "gemini-3.5-flash-lite", "https://generativelanguage.googleapis.com/v1beta/openai/", "gemini-key", "0.30", "2.50",
+    ]
+
+
+def test_thinking_tokens_reported_only_in_the_total_are_charged():
+    usage = _usage()
+    usage.record_model_response(SimpleNamespace(
+        usage=SimpleNamespace(prompt_tokens=100, completion_tokens=20, total_tokens=170),
+    ))
+    assert usage.completion_tokens == 70
+    assert usage.model_cost_estimate_usd == Decimal("170") / Decimal("1000000")
