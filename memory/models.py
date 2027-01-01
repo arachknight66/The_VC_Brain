@@ -40,6 +40,11 @@ class FounderScore:
     confidence: float = 0.0
     confidence_basis: Optional[str] = None
 
+    @property
+    def trend_note(self) -> str:
+        """Empty unless a different deck moved the score: "stable" also means "not compared"."""
+        return "" if self.trend == "stable" else f"{self.trend} since the previous deck"
+
     def to_dict(self) -> dict:
         d = asdict(self)
         return d

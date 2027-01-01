@@ -38,6 +38,7 @@ disagrees in "topic" in a few words. Return an empty list when nothing disagrees
 {UNTRUSTED_DATA_NOTICE}"""
 
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_FILLER = {"and", "are", "for", "from", "has", "have", "our", "that", "the", "was", "with", "usd", "year", "years"}
 _LABELLED = re.compile(r"^\s*([A-Za-z][A-Za-z /&-]{2,60}?)\s*:\s*(.*\d.*)$")
 
 
@@ -128,6 +129,27 @@ def run(record: FounderRecord) -> FounderRecord:
     has_deck = (record.raw_inputs.get("deck_text") or "").strip()
     record.deck_reading = read_deck(record) if has_deck else {}
     return record
+
+
+def _names(value: str) -> set[str]:
+    """The words that say what a figure is about, with "ARR" for "Annual recurring revenue"."""
+    words = re.findall(r"[a-z]+", value.casefold())
+    initials = {"".join(word[0] for word in words[start:start + 3]) for start in range(len(words) - 2)}
+    return {word for word in words if len(word) > 2 and word not in _FILLER} | initials
+
+
+def disputing_passage(record: FounderRecord, statement: str) -> dict | None:
+    """The passage that contradicts a statement taken from the deck, or None.
+
+    The statement may be reworded, so it has to share both a figure and a word with one side
+    of a conflict. A shared figure alone could be about something else.
+    """
+    numbers, names = _numbers(statement), _names(statement)
+    for conflict in record.deck_reading.get("conflicts", []):
+        for side, other in (("first", "second"), ("second", "first")):
+            if numbers & _numbers(conflict[side]["text"]) and names & _names(f"{conflict['topic']} {conflict[side]['text']}"):
+                return conflict[other]
+    return None
 
 
 def conflicts_for_prompt(record: FounderRecord) -> str:

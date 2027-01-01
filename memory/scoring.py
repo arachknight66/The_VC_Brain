@@ -30,6 +30,8 @@ The pseudo-counts and tier scores are judgement, not calibrated on outcomes.
 """
 from __future__ import annotations
 
+import hashlib
+
 from memory.models import FounderRecord, SourceEvidence, TrustClaim
 
 AXIS_WEIGHT = 0.60
@@ -53,7 +55,15 @@ BUILD_TIER_CONFIDENCE = {
     "unverifiable": 0.2,
 }
 
-TREND_EPSILON = 2.0
+# Three runs of one unchanged deck scored 59, 61 and 63, so a smaller move between two
+# decks cannot be told apart from the model's own variation.
+TREND_EPSILON = 5.0
+
+
+def deck_fingerprint(record: FounderRecord) -> str:
+    """Identifies the deck text, whatever its spacing. Stored with each result."""
+    text = " ".join(str(record.raw_inputs.get("deck_text") or "").split()).casefold()
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _axis_component(record: FounderRecord) -> float:
@@ -104,7 +114,7 @@ def compute_founder_score(record: FounderRecord, previous_value: float | None = 
     value = max(0.0, min(100.0, value))
 
     if previous_value is None or abs(value - previous_value) <= TREND_EPSILON:
-        trend = "stable" if previous_value is not None else "stable"
+        trend = "stable"
     elif value > previous_value:
         trend = "improving"
     else:

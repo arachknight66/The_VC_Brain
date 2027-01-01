@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from agents.base import agent_stage
 from agents.contracts import CompanySnapshotResponse
+from agents.deck_reading import disputing_passage
 from memory.models import FounderRecord, TrustClaim
 from utils.openai_client import chat_structured
 from utils.runtime_mode import current_mode
@@ -43,7 +44,7 @@ def _place(page: int | None) -> str:
     return f"deck, page {page}" if page else "deck"
 
 
-def _claim_line(claim: TrustClaim) -> str:
+def _claim_line(claim: TrustClaim, record: FounderRecord) -> str:
     """One claim with where it came from and what was found about it."""
     if claim.contradiction_flag:
         finding = f"⚠ CONTRADICTED BY RETRIEVED EVIDENCE: {claim.source or 'source not stored'}"
@@ -53,6 +54,10 @@ def _claim_line(claim: TrustClaim) -> str:
         finding = f"consistent with {claim.source or 'source not stored'}, not confirmed"
     else:
         finding = "no independent source found"
+    other = disputing_passage(record, claim.claim_text)
+    if other:
+        place = f" on page {other['page']}" if other["page"] else ""
+        finding = f"⚠ disputed: the deck also says \"{other['text']}\"{place}; {finding}"
     return f"- {claim.claim_text} ({_place(claim.source_page_number)}; {finding})"
 
 
@@ -101,7 +106,7 @@ def _axis_text(axis_name: str, axis) -> str:
 def _traction_and_kpis(record: FounderRecord) -> str:
     if not record.trust_claims:
         return "No specific traction/KPI claims were extracted from the deck text."
-    return "\n".join(_claim_line(claim) for claim in record.trust_claims)
+    return "\n".join(_claim_line(claim, record) for claim in record.trust_claims)
 
 
 def _swot(record: FounderRecord) -> dict:
@@ -132,7 +137,7 @@ def _swot(record: FounderRecord) -> dict:
         weaknesses.append("Build evidence: build claim could not be independently corroborated (see build_evidence panel).")
 
     threats.extend(
-        _claim_line(claim).removeprefix("- ") for claim in record.trust_claims if claim.contradiction_flag
+        _claim_line(claim, record).removeprefix("- ") for claim in record.trust_claims if claim.contradiction_flag
     )
     threats.extend(f"Adversarial review: {risk}" for risk in record.adversarial_view.get("key_risks", [])[:5])
 
@@ -208,7 +213,7 @@ def _financials_and_round_structure(record: FounderRecord) -> str:
     lines.append("- Prior funding: " + ("raised before" if record.raw_inputs.get("has_funding_history") else "none reported"))
     passages = _passages(record, "financials")
     lines.extend(passages or [
-        _claim_line(claim) for claim in record.trust_claims
+        _claim_line(claim, record) for claim in record.trust_claims
         if any(word in claim.claim_text.lower() for word in ("mrr", "arr", "revenue", "$"))
     ])
     return "\n".join(lines)
@@ -233,7 +238,8 @@ def _company_snapshot(record: FounderRecord) -> str | None:
         f"{record.company_name} — founded by {record.name}. "
         f"Sector: {raw.get('sector', 'not disclosed')}. Stage: {raw.get('stage', 'not disclosed')}. "
         f"Geography: {raw.get('geography', 'not disclosed')}. Source: {record.source_channel}. "
-        f"Founder Score: {record.founder_score.value:.0f}/100 ({record.founder_score.trend})."
+        f"Founder Score: {record.founder_score.value:.0f}/100"
+        + (f" ({record.founder_score.trend_note})." if record.founder_score.trend_note else ".")
     )
     response = chat_structured(
         "You are a seasoned venture capital partner writing a highly polished, analytical company snapshot for an investment memo. "
