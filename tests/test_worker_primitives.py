@@ -295,3 +295,30 @@ def test_worker_resumes_from_the_newest_snapshot_whatever_its_stage():
     assert restored({"market_axis": stage(64, 9), "trust_score": stage(50, 3)}) == 64
     # Rows saved before times were recorded fall back to the running order.
     assert restored({"composite_score": stage(71, None), "adversarial": stage(50, None)}) == 71
+
+
+def test_a_trend_needs_another_deck_scored_the_same_way():
+    from agents.contracts import PROMPT_VERSION
+    from api.worker import _shows_a_trend
+    from memory.scoring import SCORING_FORMULA_VERSION, compute_founder_score, deck_fingerprint
+    from utils.openai_client import MODEL
+
+    def deck(text):
+        return FounderRecord(name="Ada", company_name="Signal Works", source_channel="inbound",
+                             raw_inputs={"deck_text": text})
+
+    metadata = {"score_formula_version": SCORING_FORMULA_VERSION, "prompt_version": PROMPT_VERSION,
+                "model_version": MODEL, "deck_fingerprint": deck_fingerprint(deck("Revenue: 420"))}
+    previous = {"assessment_status": "succeeded", "run_metadata": metadata}
+
+    assert _shows_a_trend(previous, deck("Revenue: 900"))
+    assert not _shows_a_trend(previous, deck("Revenue:\n 420"))
+    assert not _shows_a_trend({**previous, "assessment_status": "partial"}, deck("Revenue: 900"))
+    for key in metadata:
+        assert not _shows_a_trend({**previous, "run_metadata": {**metadata, key: None}}, deck("Revenue: 900"))
+
+    record = deck("Revenue: 900")
+    for change, trend in ((4, "stable"), (6, "declining"), (-6, "improving")):
+        compute_founder_score(record)
+        compute_founder_score(record, previous_value=record.founder_score.value + change)
+        assert record.founder_score.trend == trend

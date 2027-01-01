@@ -20,11 +20,13 @@ from decimal import Decimal, InvalidOperation
 from tempfile import TemporaryDirectory
 from typing import Callable
 
+from agents.contracts import PROMPT_VERSION
 from api.evaluation_persistence import persist_evaluation_result
 from api.database import tenant_connection
 from api.jobs import JobLease, PostgresJobRepository, StaleLeaseError
-from memory.scoring import SCORING_FORMULA_VERSION
+from memory.scoring import SCORING_FORMULA_VERSION, deck_fingerprint
 from memory.models import FounderRecord, FounderScoreHistoryEntry, SourceEvidence, now_iso
+from utils.openai_client import MODEL
 from utils.provider_usage import EvaluationUsage, ProviderBudgetExceeded, track_evaluation_usage
 
 logger = logging.getLogger("vc_brain.worker")
@@ -194,6 +196,23 @@ def _record_from_work(work: dict) -> FounderRecord:
     return record
 
 
+def _shows_a_trend(previous_result: dict, record: FounderRecord) -> bool:
+    """Whether a score that differs from the previous run's can be about the company.
+
+    It cannot when the deck is the same, when we changed how decks are scored, or when the
+    previous run never reached a score. Results saved before the fingerprint existed are
+    not compared either.
+    """
+    metadata = previous_result.get("run_metadata") or {}
+    return (
+        previous_result.get("assessment_status") == "succeeded"
+        and metadata.get("score_formula_version") == SCORING_FORMULA_VERSION
+        and metadata.get("prompt_version") == PROMPT_VERSION
+        and metadata.get("model_version") == MODEL
+        and metadata.get("deck_fingerprint") not in (None, deck_fingerprint(record))
+    )
+
+
 def _completed_stage_keys(work: dict) -> set[str]:
     return {
         key for key, stage in work["stages"].items()
@@ -295,9 +314,7 @@ def process_evaluation(lease: JobLease, jobs: PostgresJobRepository | None = Non
         previous_result = work.get("previous_result")
         previous_record = FounderRecord.from_dict(previous_result) if previous_result else None
         if previous_record is not None:
-            previous_formula = (previous_result.get("run_metadata") or {}).get("score_formula_version")
-            if previous_formula != SCORING_FORMULA_VERSION:
-                # A change of formula is not a trend in the company.
+            if not _shows_a_trend(previous_result, record):
                 previous_record.founder_score.value = None
 
         # Run cheap, deterministic gates before reserving provider spend.

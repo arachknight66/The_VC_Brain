@@ -47,9 +47,11 @@ def _evidence_summary(record: FounderRecord) -> str:
     fs = record.founder_score
     basis_note = " -- based on a lower-confidence public-footprint fallback, not track record" if fs.confidence_basis == "public_footprint_fallback" else ""
 
+    trend = f"{fs.trend_note}, " if fs.trend_note else ""
+
     return f"""Company: {record.company_name}
 Founder: {record.name}
-Founder Score: {fs.value:.0f}/100 ({fs.trend}, {fs.confidence:.0%} confidence{basis_note})
+Founder Score: {fs.value:.0f}/100 ({trend}{fs.confidence:.0%} confidence{basis_note})
 Build evidence tier: {record.build_evidence.tier}
 
 Axis scores:

@@ -10,7 +10,7 @@ from api.database import tenant_connection
 from api.jobs import JobLease, StaleLeaseError
 from agents.contracts import PROMPT_VERSION
 from memory.models import FounderRecord, SourceEvidence, TrustClaim
-from memory.scoring import SCORING_FORMULA_VERSION
+from memory.scoring import SCORING_FORMULA_VERSION, deck_fingerprint
 from utils.openai_client import MODEL
 from utils.provider_usage import EvaluationUsage
 from utils.safe_urls import safe_public_http_url
@@ -238,6 +238,7 @@ def persist_evaluation_result(
                     "model_version": MODEL,
                     "prompt_version": PROMPT_VERSION,
                     "score_formula_version": SCORING_FORMULA_VERSION,
+                    "deck_fingerprint": deck_fingerprint(record),
                     "wall_clock_seconds": record.timing.elapsed_seconds,
                     "summed_stage_seconds": record.timing.stage_duration_total_seconds,
                 },

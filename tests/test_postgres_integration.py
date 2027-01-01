@@ -583,10 +583,13 @@ def test_a_company_can_be_evaluated_again(client, owner, budget, monkeypatch):
             claim_text="ARR is USD 420,000",
             evidence_references=[ClaimEvidenceReference(page.evidence_id, page.content)],
         )]
+        before = store.find_by_name(record.name, record.company_name)
+        compared_with.append(before.founder_score.value if before else None)
         record.founder_score.value = 60.0
         record.assessment_status = "succeeded"
         store.upsert(record)
 
+    compared_with = []
     monkeypatch.setattr(pipeline, "run_pipeline", run_pipeline)
     monkeypatch.setattr(openai_client, "_client", object())
     monkeypatch.setenv("VC_BRAIN_EVALUATION_RESERVATION_USD", "0.25")
@@ -598,7 +601,8 @@ def test_a_company_can_be_evaluated_again(client, owner, budget, monkeypatch):
     body = {"intent": "new_company", "founder_name": "Mara", "company_name": company, "deck_text": "Deck",
             "external_processing_acknowledged": True}
     histories = []
-    for _ in range(2):
+    for deck_text in ("Deck", "Deck", "Another deck"):
+        body["deck_text"] = deck_text
         accepted = client.post("/api/v1/intake", json=body, headers={**budget.headers, "Idempotency-Key": uuid.uuid4().hex})
         assert accepted.status_code == 202, accepted.text
         evaluation = _run_next_job(budget.org)
@@ -609,4 +613,5 @@ def test_a_company_can_be_evaluated_again(client, owner, budget, monkeypatch):
         assert status == "succeeded", detail
         histories.append(len(result["founder_score"]["history"]))
         body = {**body, "intent": "new_deck_version", "company_id": company_id}
-    assert histories == [1, 2]
+    assert histories == [1, 2, 3]
+    assert compared_with == [None, None, 60.0], "the same deck twice is not a trend"

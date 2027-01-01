@@ -112,6 +112,34 @@ def test_the_memo_shows_the_conflict_and_the_decks_own_statements(monkeypatch, r
     assert "no independent source found" in memo["traction_and_kpis"]
 
 
+@pytest.mark.parametrize("claim, other", [
+    ("Annual recurring revenue: USD 420,000, up from USD 150,000 a year ago", "USD 380,000"),
+    ("ARR is USD 380,000", "USD 420,000"),
+    ("Monthly burn: USD 95,000", None),
+    ("A pilot costs USD 420,000", None),
+])
+def test_a_disputed_figure_is_marked_wherever_a_claim_repeats_it(monkeypatch, record, claim, other):
+    answer(monkeypatch)
+    record.deck_reading = deck_reading.read_deck(record)
+    record.trust_claims = [TrustClaim(claim_text=claim, source_page_number=4)]
+
+    line = memo_agent._traction_and_kpis(record)
+
+    assert ("⚠ disputed: the deck also says" in line) == (other is not None)
+    assert other is None or other in line.split("disputed")[1]
+
+
+def test_the_memo_gives_a_trend_only_when_there_is_one(monkeypatch, record):
+    prompts = []
+    monkeypatch.setattr(memo_agent, "chat_structured", lambda system, user, *_: prompts.append(user))
+    for trend in ("stable", "declining"):
+        record.founder_score.value, record.founder_score.trend = 54.0, trend
+        memo_agent._company_snapshot(record)
+
+    assert prompts[0].endswith("Founder Score: 54/100.")
+    assert prompts[1].endswith("Founder Score: 54/100 (declining since the previous deck).")
+
+
 def test_the_memo_says_things_once_and_never_as_code(monkeypatch, record):
     memo = finished(monkeypatch, record)
     package = build_ic_markdown(company_name="Tidewell", evaluation={"result": {"memo": memo}},
